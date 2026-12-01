@@ -1,3 +1,10 @@
+# [0.7.0](https://github.com/adobe/da-sc-sdk/compare/v0.6.1...v0.7.0) (2026-12-01)
+
+
+### Features
+
+* add shared schemas with API ([#25](https://github.com/adobe/da-sc-sdk/issues/25)) ([ac4dd38](https://github.com/adobe/da-sc-sdk/commit/ac4dd38037271addf2268eca627f9fdcb6501242)), closes [#region](https://github.com/adobe/da-sc-sdk/issues/region)
+
 ## [0.6.1](https://github.com/adobe/da-sc-sdk/compare/v0.6.0...v0.6.1) (2026-11-16)
 
 
