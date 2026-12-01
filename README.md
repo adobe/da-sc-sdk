@@ -145,12 +145,15 @@ The model writes values with an `x-semantic-type` in the stored form of their ty
 
 #### Images and files
 
-A field that references the `image` or `file` shared schema holds an object with a `src`, and an image also has `alt`. With the model, the `src` of an image file is written as `<img>`, with the alt text as `alt`. Any other source is written as a link. A `src` must match the `pattern` of its shared schema. Otherwise validation flags it, and `convertJsonToHtml` returns `{ error }` instead of writing it. [schema-spec.md](docs/schema-spec.md#shared-schemas) describes the rules.
+A field that references the `image` or `file` shared schema holds an object with a `src`. An image also has an `alt`. [schema-spec.md](docs/schema-spec.md#shared-schemas) lists the shared schemas.
+
+With the model, `convertJsonToHtml` writes the `src` of an image file in an image field as `<img>`, with its `alt`. It writes all other sources as links. If a `src` does not match the `pattern` of its shared schema, validation flags it and `convertJsonToHtml` returns `{ error }`.
 
 `convertJsonToHtml` takes an optional `config`:
 
 ```js
 // Write images from other hosts, such as AEM Assets, as links.
+// Write media bus paths and uploads to DA as images.
 convertJsonToHtml({ json: document, model, config: { externalImagesAsLinks: true } });
 ```
 
