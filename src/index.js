@@ -36,7 +36,7 @@ export { convertJsonToHtml } from './html/json2html.js';
 export { convertHtmlToJson } from './html/html2json.js';
 
 /**
- * Finds a shared schema, such as an image, by its name and version. Schemas
- * reference shared schemas by their `$id`.
+ * Finds a shared schema by its name and version. Schemas reference shared
+ * schemas by their ID.
  */
 export { getSharedSchema } from './types/lookup.js';

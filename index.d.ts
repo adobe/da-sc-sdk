@@ -296,7 +296,7 @@ export function validateData(options?: {
  * @param options.config.externalImagesAsLinks Writes images from other hosts
  *   as links. Defaults to `false`.
  * @returns `{ html }`, or `{ error }` for invalid JSON, a model of another
- *   schema or of other data, an invalid config, or a media source that can't
+ *   schema or of other data, an invalid config, or a media source that cannot
  *   be written.
  */
 export function convertJsonToHtml(options: {

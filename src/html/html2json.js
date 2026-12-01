@@ -274,7 +274,7 @@ export default class HTMLConverter {
  * Converts DA HTML to a document.
  * @param {object} [options] The conversion input.
  * @param {string} options.html The DA HTML.
- * @returns {{ json: object } | { error: string }} The document, or why it can't be read.
+ * @returns {{ json: object } | { error: string }} The document, or why it cannot be read.
  */
 export function convertHtmlToJson({ html } = {}) {
   if (typeof html !== 'string' || !html.trim()) {

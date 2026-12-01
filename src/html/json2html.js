@@ -76,7 +76,7 @@ function addBlock({ key, innerHtml, writer }) {
 // A primitive as its codec writes it, or null for markup without text. Markup
 // goes into a block of its own, referenced with its semantic type, so the
 // reader decodes it without a schema. The parent node is the value that holds
-// the primitive, such as the image whose `src` it is.
+// the primitive.
 function primitiveHtml({
   key, value, pointer, writer,
 }) {
@@ -296,9 +296,9 @@ function matchesSchemaPattern(node) {
 
 /**
  * Checks the media sources of a model before they are written, so a source that
- * can't be written fails instead of being left out.
+ * cannot be written fails instead of being left out.
  * @param {object} [model] The model, if one is given.
- * @returns {string | undefined} Why a source can't be written, or undefined.
+ * @returns {string | undefined} Why a source cannot be written, or undefined.
  */
 function verifyMediaSources(model) {
   if (!model) {

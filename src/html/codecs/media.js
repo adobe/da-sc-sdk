@@ -51,7 +51,7 @@ function extensionOf(path) {
 
 /**
  * Whether a source is an image file, judged by the extension of its path. A
- * source without an extension, such as a video rendition, counts as another file.
+ * source without an extension counts as another file.
  * @param {string} source A normalized source.
  * @returns {boolean} True for an image file.
  */

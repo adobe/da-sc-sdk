@@ -39,7 +39,7 @@ function unescapeSegment(segment) {
  * Parses a pointer into its segments.
  * @param {unknown} pointer The pointer, such as `/data/hero/src`.
  * @returns {string[]} The unescaped segments, or none for an empty pointer or
- *   a value that isn't a string.
+ *   a value that is not a string.
  */
 export function parsePointer(pointer) {
   if (typeof pointer !== 'string') {
