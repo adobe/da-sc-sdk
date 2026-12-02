@@ -59,13 +59,13 @@ Newest version first.
 ### image
 
 - **1.1.0**
-	- Removes the `pattern` from `src`, so `src` accepts any string
+	- Removes the `pattern` from `src`
 - **1.0.0**
 	- First version
 
 ### file
 
 - **1.1.0**
-	- Removes the `pattern` from `src`, so `src` accepts any string
+	- Removes the `pattern` from `src`
 - **1.0.0**
 	- First version
