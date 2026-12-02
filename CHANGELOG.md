@@ -1,3 +1,10 @@
+# [0.8.0](https://github.com/adobe/da-sc-sdk/compare/v0.7.0...v0.8.0) (2026-12-02)
+
+
+### Features
+
+* support asset fields ([#18](https://github.com/adobe/da-sc-sdk/issues/18)) ([2019d8d](https://github.com/adobe/da-sc-sdk/commit/2019d8d5d4e2fa2ebebdd5bc76e71f60f2547007))
+
 # [0.7.0](https://github.com/adobe/da-sc-sdk/compare/v0.6.1...v0.7.0) (2026-12-01)
 
 
