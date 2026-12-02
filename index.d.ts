@@ -96,6 +96,7 @@ export type ValidationKeyword =
   | 'minLength'
   | 'maxLength'
   | 'pattern'
+  | 'format'
   | 'minimum'
   | 'maximum'
   | 'minItems'
@@ -169,6 +170,8 @@ export interface ModelNode {
   enumValues?: unknown[];
   // Strings with `x-semantic-type`
   semanticType?: 'long-text' | 'rich-text';
+  // Strings with `format`
+  format?: 'date' | 'time' | 'date-time';
   /**
    * The name of the shared schema the field references, such as `image`, the
    * same in every version. Editors render such a field as one control,
@@ -289,12 +292,19 @@ export function validateData(options?: {
  *   It decides how each value is written, such as a semantic type in its
  *   stored form, see schema-spec.md. Without it, every value is written as
  *   text.
- * @returns `{ html }`, or `{ error }` for invalid JSON or a model of another
- *   schema or of other data.
+ * @param options.config How values are written.
+ * @param options.config.externalImagesAsLinks Writes images from other hosts
+ *   as links. Defaults to `false`.
+ * @returns `{ html }`, or `{ error }` for invalid JSON, a model of another
+ *   schema or of other data, an invalid config, or a media source that cannot
+ *   be written.
  */
 export function convertJsonToHtml(options: {
   json: Document;
   model?: Model | null;
+  config?: {
+    externalImagesAsLinks?: boolean;
+  } | null;
 }): { html: string } | { error: string };
 
 /**

@@ -140,14 +140,18 @@ validateSchema({ schema })
 
 Schema-only. Skips data parsing, model building, and document validation — useful for "is this schema well-formed?" without any data on hand.
 
-### 3.3. `convertJsonToHtml({ json, model? })`
+### 3.3. `convertJsonToHtml({ json, model?, config? })`
 
 ```txt
-convertJsonToHtml({ json, model? })
+convertJsonToHtml({ json, model?, config? })
   ├─ shape-check: json is an object with metadata.schemaName (string)
   │    └─ if not: return { error: '<reason>' }
   ├─ model-check: no model, or one built from json (same schemaName and data)
   │    └─ if not: return { error: '<reason>' }
+  ├─ config-check: no config, or an object whose externalImagesAsLinks is a boolean
+  │    └─ if not: return { error: '<reason>' }
+  ├─ media-check: every media source in the model is a string whose protocol does not run script
+  │    └─ if not: return { error: '<pointer> must be a string with an allowed protocol.' }
   └─ html = json2html({ json, byPointer: model?.byPointer })
        ├─ build <body><main><div>…</div></main></body> via template literals
        ├─ walk data with each value's JSON pointer, skipping empty values

@@ -143,6 +143,20 @@ const { html } = convertJsonToHtml({ json: document, model });
 
 The model writes values with an `x-semantic-type` in the stored form of their type, which [schema-spec.md](docs/schema-spec.md#x-semantic-type) describes. Reading them back needs only the HTML.
 
+#### Images and files
+
+A field that references the `image` or `file` shared schema holds an object with a `src`. An image also has an `alt`. [schema-spec.md](docs/schema-spec.md#shared-schemas) lists the shared schemas.
+
+With the model, `convertJsonToHtml` writes the `src` of an image file in an image field as `<img>`, with its `alt`. It writes all other sources as links.
+
+`convertJsonToHtml` takes an optional `config`:
+
+```js
+// Write images from other hosts, such as AEM Assets, as links.
+// Write media bus paths and uploads to DA as images.
+convertJsonToHtml({ json: document, model, config: { externalImagesAsLinks: true } });
+```
+
 ### Edit (with persistence)
 
 The engine has no transport and no save status. Wire your own persistence on top of `onChange`:
