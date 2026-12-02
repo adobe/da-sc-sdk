@@ -119,8 +119,7 @@ function linkHtml(source) {
 }
 
 /**
- * Writes a media source as an image or a link. The writer checks the source
- * before, so it always matches the pattern of its shared schema here.
+ * Writes a media source as an image or a link.
  * @param {object} options The value.
  * @param {string} options.value The source.
  * @param {object} options.parentNode The model node of the value that holds it.

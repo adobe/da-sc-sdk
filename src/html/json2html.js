@@ -26,7 +26,8 @@ import { DATA_POINTER, appendPointer, getParentPointer } from '../shared/pointer
 import { isDataEmpty } from '../shared/empty.js';
 import { isDeepEqual } from '../shared/equal.js';
 import { isJsonObject } from '../shared/object.js';
-import { isMediaSourceField } from '../types/media.js';
+import { hasAllowedProtocol } from '../shared/url.js';
+import { isMediaSourceField, normalizeMediaSource } from '../types/media.js';
 import { block, row, textContent } from './markup.js';
 import { codecFor } from './codecs/index.js';
 
@@ -280,18 +281,12 @@ function hasMediaSource({ node, byPointer }) {
 }
 
 /**
- * Whether a media source matches the `pattern` its shared schema gives it, so the
- * writer accepts exactly what every JSON Schema validator accepts. A source
- * without a pattern is never written as markup.
+ * Whether a media source can be written as a link or an image.
  * @param {object} node The model node of the source.
  * @returns {boolean} True when the source can be written.
  */
-function matchesSchemaPattern(node) {
-  const { pattern } = node.validation;
-  if (typeof node.value !== 'string' || pattern === undefined) {
-    return false;
-  }
-  return new RegExp(pattern).test(node.value);
+function isWritableSource(node) {
+  return typeof node.value === 'string' && hasAllowedProtocol(normalizeMediaSource(node.value));
 }
 
 /**
@@ -306,11 +301,11 @@ function verifyMediaSources(model) {
   }
   const { byPointer } = model;
   const invalidNode = Object.values(byPointer)
-    .find((node) => hasMediaSource({ node, byPointer }) && !matchesSchemaPattern(node));
+    .find((node) => hasMediaSource({ node, byPointer }) && !isWritableSource(node));
   if (!invalidNode) {
     return undefined;
   }
-  return `${invalidNode.pointer} must match the pattern of its shared schema.`;
+  return `${invalidNode.pointer} must be a string with an allowed protocol.`;
 }
 
 /**

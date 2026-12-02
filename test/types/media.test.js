@@ -11,10 +11,7 @@
  */
 
 import { expect } from '@esm-bundle/chai';
-import { SHARED_SCHEMAS, parseSharedSchemaName } from '../../src/types/index.js';
-import {
-  MEDIA_SCHEMA_NAMES, MEDIA_SOURCE_PROPERTY, isMediaSourceField,
-} from '../../src/types/media.js';
+import { isMediaSourceField } from '../../src/types/media.js';
 
 describe('isMediaSourceField', () => {
   it('finds the source of an image or a file', () => {
@@ -26,15 +23,5 @@ describe('isMediaSourceField', () => {
     expect(isMediaSourceField({ sharedSchemaName: 'image', propertyName: 'alt' })).to.equal(false);
     expect(isMediaSourceField({ sharedSchemaName: 'video', propertyName: 'src' })).to.equal(false);
     expect(isMediaSourceField({ sharedSchemaName: undefined, propertyName: 'src' })).to.equal(false);
-  });
-
-  it('names only media schemas whose every version constrains its source with a pattern', () => {
-    Object.values(MEDIA_SCHEMA_NAMES).forEach((name) => {
-      const versions = SHARED_SCHEMAS.filter(({ $id }) => parseSharedSchemaName($id) === name);
-      expect(versions, name).to.not.be.empty;
-      versions.forEach((schema) => {
-        expect(schema.properties[MEDIA_SOURCE_PROPERTY]?.pattern, schema.$id).to.be.a('string');
-      });
-    });
   });
 });

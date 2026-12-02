@@ -10,6 +10,10 @@
  * governing permissions and limitations under the License.
  */
 
+// Protocols that run script, and Windows protocols that start an app. Any other
+// protocol is allowed, so links can open custom apps.
+const BLOCKED_PROTOCOLS = Object.freeze(['javascript', 'data', 'vbscript', 'search', 'search-ms']);
+const BLOCKED_PROTOCOL_PREFIX = 'ms-';
 const HTTP_PROTOCOLS = Object.freeze(['http:', 'https:']);
 
 function parseUrl(value) {
@@ -18,6 +22,21 @@ function parseUrl(value) {
   } catch {
     return undefined;
   }
+}
+
+/**
+ * Whether a browser opens a URL with a protocol that is not blocked. A relative
+ * URL is allowed.
+ * @param {string} value The URL or path.
+ * @returns {boolean} True when the protocol is allowed.
+ */
+export function hasAllowedProtocol(value) {
+  const url = parseUrl(value);
+  if (!url) {
+    return true;
+  }
+  const protocol = url.protocol.slice(0, -1);
+  return !BLOCKED_PROTOCOLS.includes(protocol) && !protocol.startsWith(BLOCKED_PROTOCOL_PREFIX);
 }
 
 /**

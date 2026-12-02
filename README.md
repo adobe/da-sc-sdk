@@ -147,7 +147,7 @@ The model writes values with an `x-semantic-type` in the stored form of their ty
 
 A field that references the `image` or `file` shared schema holds an object with a `src`. An image also has an `alt`. [schema-spec.md](docs/schema-spec.md#shared-schemas) lists the shared schemas.
 
-With the model, `convertJsonToHtml` writes the `src` of an image file in an image field as `<img>`, with its `alt`. It writes all other sources as links. If a `src` does not match the `pattern` of its shared schema, validation flags it and `convertJsonToHtml` returns `{ error }`.
+With the model, `convertJsonToHtml` writes the `src` of an image file in an image field as `<img>`, with its `alt`. It writes all other sources as links.
 
 `convertJsonToHtml` takes an optional `config`:
 

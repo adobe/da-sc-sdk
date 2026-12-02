@@ -118,31 +118,26 @@ describe('media fields', () => {
       expect(html).to.include(`<p>${sources.upload}</p>`);
     });
 
-    it('fails on a source that the pattern of its shared schema rejects', () => {
+    it('fails on a source whose protocol runs script or starts an app', () => {
       // eslint-disable-next-line no-script-url
       const scriptUrl = 'javascript:alert(1)';
-      [scriptUrl, 'data:image/png;base64,AAAA', '/content/dam/hero.png', 42].forEach((src) => {
+      [
+        scriptUrl, scriptUrl.toUpperCase(), ` ${scriptUrl}`, 'data:image/png;base64,AAAA',
+        'vbscript:msgbox(1)', 'ms-settings:',
+      ].forEach((src) => {
         expect(write({ hero: { src } }), String(src)).to.deep.equal({
-          error: '/data/hero/src must match the pattern of its shared schema.',
+          error: '/data/hero/src must be a string with an allowed protocol.',
         });
       });
     });
 
-    it('writes exactly the sources the pattern of the shared schema accepts', () => {
-      const pattern = new RegExp(image.properties.src.pattern);
+    it('writes a source with any other protocol, a path or a URL that does not parse', () => {
       [
-        sources.mediaBus, './hero.png', 'media_ab12.jpg', 'http://127.0.0.1:3000/hero.jpg',
-        'https://example.com:44300/hero.jpg', 'HTTPS://example.com/hero.jpg', '//evil.example/x.png',
+        sources.mediaBus, './hero.png', '/content/dam/hero.png', 'hero.png',
+        'http://127.0.0.1:3000/hero.jpg', 'HTTPS://example.com/hero.jpg', 'spotify:track:1',
+        'https://[hero.jpg',
       ].forEach((src) => {
-        expect('html' in write({ hero: { src } }), src).to.equal(pattern.test(src));
-      });
-    });
-
-    it('never writes a media source whose shared schema has no pattern', () => {
-      const model = modelOf(schema, doc({ hero: { src: sources.mediaBus } }));
-      delete model.byPointer['/data/hero/src'].validation.pattern;
-      expect(convertJsonToHtml({ json: model.document, model })).to.deep.equal({
-        error: '/data/hero/src must match the pattern of its shared schema.',
+        expect('html' in write({ hero: { src } }), src).to.equal(true);
       });
     });
 
