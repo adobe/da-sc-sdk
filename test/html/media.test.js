@@ -14,8 +14,8 @@ import { expect } from '@esm-bundle/chai';
 import { convertHtmlToJson } from '../../src/html/html2json.js';
 import { convertJsonToHtml } from '../../src/html/json2html.js';
 import { normalizeMediaSource } from '../../src/types/media.js';
-import file from '../../src/types/shared/file/1.0.0.js';
-import image from '../../src/types/shared/image/1.0.0.js';
+import file from '../../src/types/shared/file/1.1.0.js';
+import image from '../../src/types/shared/image/1.1.0.js';
 import { modelOf, prune, save } from './test-utils.js';
 
 const schema = {

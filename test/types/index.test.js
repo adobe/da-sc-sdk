@@ -59,6 +59,7 @@ describe('shared schemas', () => {
   // eslint-disable-next-line no-script-url
   const scriptUrl = 'javascript:alert(1)';
   const srcPatterns = () => SHARED_SCHEMAS
+    .filter(({ properties }) => properties.src.pattern !== undefined)
     .map(({ $id, properties }) => [$id, new RegExp(properties.src.pattern)]);
 
   it('accepts a media bus path or an http(s) URL with a host as src', () => {
@@ -124,7 +125,10 @@ describe('findSharedSchemas', () => {
   it('returns every version, or only those of one shared schema', () => {
     expect(findSharedSchemas()).to.deep.equal(SHARED_SCHEMAS);
     expect(findSharedSchemas({ name: 'image' }).map(({ $id }) => $id))
-      .to.deep.equal([`${ORIGIN}/schemas/shared/image/versions/1.0.0`]);
+      .to.deep.equal([
+        `${ORIGIN}/schemas/shared/image/versions/1.0.0`,
+        `${ORIGIN}/schemas/shared/image/versions/1.1.0`,
+      ]);
     expect(findSharedSchemas({ name: 'zx9-qk' })).to.deep.equal([]);
   });
 

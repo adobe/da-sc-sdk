@@ -11,7 +11,9 @@
  */
 
 import fileV1 from './file/1.0.0.js';
+import fileV110 from './file/1.1.0.js';
 import imageV1 from './image/1.0.0.js';
+import imageV110 from './image/1.1.0.js';
 
 /** Every version of every shared schema, each a JS module with literal values only. */
-export default [imageV1, fileV1];
+export default [imageV1, imageV110, fileV1, fileV110];

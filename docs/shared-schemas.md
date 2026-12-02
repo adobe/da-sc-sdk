@@ -54,14 +54,18 @@ on an `$id` that repeats.
 
 ## Changelog
 
-Newest version first. Each entry lists the properties of that version.
+Newest version first.
 
 ### image
 
-- **1.0.0**: `src` (required), `alt`
+- **1.1.0**
+	- Removes the `pattern` from `src`, so `src` accepts any string
+- **1.0.0**
 	- First version
 
 ### file
 
-- **1.0.0**: `src` (required)
+- **1.1.0**
+	- Removes the `pattern` from `src`, so `src` accepts any string
+- **1.0.0**
 	- First version

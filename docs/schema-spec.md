@@ -394,8 +394,8 @@ https://headless.adobe.net/schemas/shared/{name}/versions/{version}
 
 | Name | Use for | Current version |
 | ---- | ------- | --------------- |
-| `image` | Images, such as a photo or a logo | 1.0.0 |
-| `file` | Any other asset, such as a document (e.g. a PDF) or a video | 1.0.0 |
+| `image` | Images, such as a photo or a logo | 1.1.0 |
+| `file` | Any other asset, such as a document (e.g. a PDF) or a video | 1.1.0 |
 
 ```json
 {
@@ -403,7 +403,7 @@ https://headless.adobe.net/schemas/shared/{name}/versions/{version}
   "title": "Product",
   "properties": {
     "hero": {
-      "$ref": "https://headless.adobe.net/schemas/shared/image/versions/1.0.0",
+      "$ref": "https://headless.adobe.net/schemas/shared/image/versions/1.1.0",
       "title": "Hero image",
       "required": ["alt"]
     }
