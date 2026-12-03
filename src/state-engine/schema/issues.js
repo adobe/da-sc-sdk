@@ -86,6 +86,7 @@ function quotedList(values) {
 const QUOTED_SHARED_SCHEMA_IDS = quotedList(
   findSharedSchemas({ newest: true })
     .map(({ $id }) => $id)
+    // `METADATA_SCHEMA_NAME` from document.js. Not imported: document.js imports this file.
     .filter(($id) => parseSharedSchemaName($id) !== 'metadata'),
 );
 
