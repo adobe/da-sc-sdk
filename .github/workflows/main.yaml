@@ -16,15 +16,15 @@ jobs:
     name: Test
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0  # history and tags, for the shared schema check
       - name: Check published shared schemas
         run: git diff --exit-code --no-renames --diff-filter=a "$(git describe --tags --abbrev=0 --match 'v*')" HEAD -- src/types/shared ':!src/types/shared/index.js'
       - name: Use Node.js 22.x
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@v7
         with:
-          node-version: '22.x'
+          node-version: '26.x'
       - run: npm install
       - run: npm run lint
       - run: npm test
@@ -35,11 +35,11 @@ jobs:
     if: github.ref != 'refs/heads/main'
     needs: test
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - name: Use Node.js 22.x
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@v7
         with:
-          node-version: '22.x'
+          node-version: '26.x'
       - run: npm install
       - name: Semantic Release (Dry Run)
         run: npm run semantic-release-dry
@@ -53,11 +53,11 @@ jobs:
     if: github.ref == 'refs/heads/main'
     needs: test
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - name: Use Node.js 22.x
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@v7
         with:
-          node-version: '22.x'
+          node-version: '26.x'
       - run: npm install
       - name: Semantic Release
         run: npm run semantic-release
