@@ -69,10 +69,11 @@ Top-level functions:
 | ------------------- | ---------------------------------------------------- | --------------------------------- |
 | `createEngine`      | Stateful editing (UI editors, agents holding state). | `Engine`                          |
 | `validateSchema`    | Lint a schema before binding to it.                  | `{ valid, schemaIssues }`         |
-| `validateData`      | Check data against a schema.                         | `{ valid, errors, schemaIssues }` |
+| `validateData`      | Check data, or a document file, against a schema.    | `{ valid, errors, schemaIssues }` |
 | `convertJsonToHtml` | Convert JSON → DA wire-format HTML.                  | `{ html } \| { error }`           |
 | `convertHtmlToJson` | Convert DA HTML → JSON.                              | `{ json } \| { error }`           |
 | `getSharedSchema`   | Get a shared schema by name and version.             | `{ schema } \| { error }`         |
+| `toDocumentSchema`  | Wrap a data schema in a document schema.             | `schema \| null`                  |
 
 `createEngine` compiles a schema + initial document into a stateful, mutable handle.
 
@@ -111,7 +112,24 @@ validateData({ schema, data });
 // → { valid, errors, schemaIssues }
 ```
 
-`errors` is a pointer-keyed map; `errors[pointer]?.message` is O(1). Each entry exposes `keyword`, `instancePath`, `params`, and `message` fields. `valid` is `true` only when both `schemaIssues` and `errors` are empty — you can't claim a document is valid against a broken schema.
+`errors` is a pointer-keyed map; `errors[pointer]?.message` is O(1). Each entry exposes `keyword`, `instancePath`, `params`, and `message` fields. `valid` is `true` only when `errors` is empty and no entry in `schemaIssues` is an error — you can't claim a document is valid against a broken schema. Each schema issue has a `severity`, `error` or `warning`; warnings keep `valid` true. A data schema not wrapped in a document schema gets a `missing-document-schema` warning, so older schemas keep working while they are upgraded with `toDocumentSchema`.
+
+### Document schemas
+
+A document schema describes the whole stored file, `{ metadata, data }`: its root
+`metadata` references the `metadata` shared schema and its `data` is the data
+schema. See [Document schemas](docs/schema-spec.md#2-document-schema).
+
+```js
+import { toDocumentSchema, validateData } from "@adobe/da-sc-sdk";
+
+const schema = toDocumentSchema({ schema: dataSchema });
+validateData({ schema, data: { metadata: { schemaName: "book" }, data: {} } });
+// → errors of `metadata` first, such as `/metadata/schemaName`, then of `data`
+```
+
+With a document schema, `data` is the whole file, as the schema describes it.
+Passing only the content reports `metadata` and `data` as missing.
 
 ### Convert (JSON ↔ HTML)
 
@@ -205,7 +223,7 @@ The SDK reports validation, conversion, and mutation failures through return val
 
 - **Validators** (`validateSchema`, `validateData`) — check `result.valid`. When `false`, inspect `result.schemaIssues` for schema-level problems and `result.errors` for data-level problems (the latter is a `{ [pointer]: ValidationError }` map).
 - **Converters and lookup** (`convertJsonToHtml`, `convertHtmlToJson`, `getSharedSchema`). Destructure with a fallback: `const { html, error } = convertJsonToHtml(...)`. The `error` field is set on empty or malformed input; otherwise the success field (`html` or `json`) is set.
-- **Engine** — if the schema is malformed, `createEngine` still returns a handle but `getState().schemaIssues` will be non-empty and mutations no-op. Check `schemaIssues.length === 0` before relying on the engine.
+- **Engine** — if the schema is malformed, `createEngine` still returns a handle but `getState().schemaIssues` will be non-empty and mutations no-op. Check that no schema issue has `severity: 'error'` before relying on the engine; a `warning` (such as `missing-document-schema`) doesn't stop editing.
 
 ## TypeScript
 

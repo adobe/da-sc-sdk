@@ -6,9 +6,11 @@ Companion to [`schema-spec.md`](./schema-spec.md): that document defines which
 schema keywords are *supported*; this one defines what *validation does* with
 them, keyword by keyword, with a worked example of every combination.
 
-- **Scope:** the keyword subset in `schema-spec.md` §2–5. Anything outside it is
+- **Scope:** the keyword subset in `schema-spec.md` §3–6. Anything outside it is
   ignored (see [§8](#8-what-validation-does-not-check)).
 - **Entry point:** `validateData({ schema, data })` → `{ valid, errors, schemaIssues }`.
+  With a [document schema](schema-spec.md#2-document-schema), `data` is the whole
+  file, `{ metadata, data }`.
   The stateful engine runs the same validation on every mutation.
 
 > **Example convention.** Schema snippets below omit `title` (which the spec
@@ -50,7 +52,8 @@ Five rules explain every behavior below.
 
 Validation runs against exactly what the author is editing — including rows they
 have added but not yet filled. It is **authoring-time feedback**, not a check of
-the persisted artifact. (Saving prunes empties; see §2.2.)
+the persisted artifact. (Whether saving keeps empty values depends on the
+storage; see §7.)
 
 ### 2.2 "Form-empty" means absent — recursively
 
@@ -389,6 +392,10 @@ matches AJV: with one item present it reports the nested error, not a `chapters`
 
 ## 7. Empty-value & prune reference
 
+> The *Saved* column shows today's DA storage, which prunes empty values on
+> save. Other storage may keep them. A schema MUST NOT depend on either (see
+> [`schema-spec.md` §8](./schema-spec.md#8-empty-value-semantics)).
+
 | Document | Schema | Verdict | Saved (pruned) |
 | -------- | ------ | ------- | -------------- |
 | `{ "status": "" }` | optional enum | valid (absent) | `{}` — key dropped |
@@ -405,13 +412,15 @@ entirely. What validation calls "absent" is exactly what pruning removes.
 
 ## 8. What validation does *not* check
 
-Only the keywords in `schema-spec.md` §2–5 are validated. Any other constraint
-keyword is **silently ignored** — the SDK does not enforce it, and data that
-violates it will still be reported valid:
+Only the keywords in `schema-spec.md` §3–6 are validated. Any other keyword
+MUST NOT be used ([§7](./schema-spec.md#7-scope)); this section only describes
+what happens if one is. A constraint keyword outside §3–6 is **silently
+ignored** — the SDK does not enforce it, and data that violates it will still
+be reported valid:
 
 `multipleOf`, `const`, `uniqueItems`, `exclusiveMinimum`, `exclusiveMaximum`,
 `enum` on non-string types, `format` values other than `date` / `time` /
-`date-time` (e.g. `email`, `uri`, `uuid`), and anything else outside §2–5.
+`date-time` (e.g. `email`, `uri`, `uuid`), and anything else outside §3–6.
 
 (`format: date | time | date-time` **is** validated — see §3.)
 

@@ -121,11 +121,14 @@ validateData({ schema, data })
   ├─ compileSchema(schema)                    ← same as createEngine §1
   ├─ if no definition: return early
   │    └─ { valid: false, errors: {}, schemaIssues }
-  ├─ document = { metadata: {}, data: data ?? {} }
+  ├─ document = document schema
+  │    ? { metadata: data.metadata, data: data.data }   ← `data` is the whole file
+  │    : { metadata: {}, data: data ?? {} }
   ├─ buildModel(definition, document)         ← throwaway model
+  ├─ validateMetadata(metadata)               ← document schema only, errors first
   ├─ validateDocument(document, model)
   └─ return { valid, errors, schemaIssues }
-       valid = schemaIssues empty AND errors empty
+       valid = no schemaIssue is an error AND errors empty
 ```
 
 One-shot. The compiled definition and the built model are dropped when the function returns — no caching across calls. For repeated validation against the same schema, use `createEngine` (which compiles once and reuses the definition across mutations).
@@ -135,7 +138,7 @@ One-shot. The compiled definition and the built model are dropped when the funct
 ```txt
 validateSchema({ schema })
   ├─ compileSchema(schema)
-  └─ return { valid: !!definition && schemaIssues.empty, schemaIssues }
+  └─ return { valid: !!definition && no schemaIssue is an error, schemaIssues }
 ```
 
 Schema-only. Skips data parsing, model building, and document validation — useful for "is this schema well-formed?" without any data on hand.

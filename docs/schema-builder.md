@@ -408,8 +408,13 @@ Issues populate `compileSchema(...).issues` and drive both:
 {
   reason,      // machine code: 'unsupported-composition' | 'unsupported-type' |
                //   'type-as-array' | 'missing-type' | 'external-ref' |
-               //   'unresolved-ref' | 'unsupported-adjacent-keywords' |
-               //   'invalid-pattern' — branch on this
+               //   'unresolved-ref' | 'unsupported-ref' |
+               //   'unsupported-adjacent-keywords' | 'unsupported-semantic-type' |
+               //   'invalid-pattern' | 'invalid-document-schema' |
+               //   'misplaced-metadata' | 'missing-document-schema' |
+               //   'invalid-key' | 'missing-title' — branch on this
+  severity,    // 'error', or 'warning' for 'missing-document-schema',
+               //   'invalid-key', 'missing-title' and 'unsupported-semantic-type'
   message,     // human-readable summary, derived from reason/details
   schemaPath,  // '/properties/weird' — where to fix it in the *schema* ($refs
                //   re-rooted at their $def); '/' at the root
@@ -417,15 +422,18 @@ Issues populate `compileSchema(...).issues` and drive both:
   details,     // structured, reason-specific context, or null:
                //   { type }            — unsupported-type / type-as-array
                //   { keyword, variants }— unsupported-composition
-               //   { ref }             — external-ref / unresolved-ref
+               //   { ref }             — external-ref / unresolved-ref / unsupported-ref
+               //   { semanticType, type }— unsupported-semantic-type
                //   { ref, keywords }   — unsupported-adjacent-keywords
                //   { pattern }         — invalid-pattern
+               //   { key }             — invalid-key
+               //   { label }           — missing-title (what forms show instead)
 }
 ```
 
 The compiler does **not** sort or deduplicate; issues appear in traversal order. Consumers that want a stable display order should sort by `pointer` (or `schemaPath`). A shared `$def` referenced from several places yields one entry per usage — dedupe on `schemaPath` to collapse them.
 
-`editable` is `issues.length === 0`. Any single issue marks the schema as non-editable — `createEngine` still produces an engine and `getState()` returns a populated model, but consumers typically display a "schema has issues" banner over (or instead of) the editor UI.
+`editable` is true when no issue is an error. Any single error marks the schema as non-editable; warnings, such as the `missing-document-schema` warning of a data schema, don't — `createEngine` still produces an engine and `getState()` returns a populated model, but consumers typically display a "schema has issues" banner over (or instead of) the editor UI.
 
 ---
 
@@ -434,7 +442,7 @@ The compiler does **not** sort or deduplicate; issues appear in traversal order.
 | Call site | Purpose |
 |---|---|
 | `createEngine({ schema, document, onChange })` | Each engine creation compiles its schema. The compiled definition lives in a closure variable for the engine's lifetime and feeds every `buildModel` call. |
-| `validateData({ schema, data })` | One-shot validation. Compiles, builds a throwaway model, runs validation, returns `{ valid, errors, schemaIssues }`. No state. |
+| `validateData({ schema, data })` | One-shot validation; with a document schema, `data` is the whole `{ metadata, data }` file. Compiles, builds a throwaway model, runs validation, returns `{ valid, errors, schemaIssues }`. No state. |
 | External tools (MCP, codegen) | `compileSchema` is part of the headless API. See [headless-consumer.md](./headless-consumer.md). |
 
 Compilation is one-shot per engine — it is *not* on the keystroke hot path. Compilation cost is bounded by schema size, which is small in practice.
@@ -447,7 +455,7 @@ Compilation is one-shot per engine — it is *not* on the keystroke hot path. Co
 - **Issues are advisory, not blocking.** A document with `editable: false` still loads; it just paints the schema-issues panel. Mutations may be blocked by individual node `readonly` flags but not by `editable === false` globally.
 - **External-fetching `$ref`s are forbidden.** The compiler only resolves same-document `#/...` pointers. Anything else is an `unsupported-ref` issue. The form is offline-safe by construction.
 - **Validation keywords are an allowlist.** Only `minLength`, `maxLength`, `pattern`, `minimum`, `maximum` survive into the definition. If the spec adds new keywords (e.g. `multipleOf`), they need to be added explicitly to `RULE_NAMES` *and* to `validation.js`.
-- **`title` is the label.** If `title` is missing, the property key is used. There is no smart casing. The spec ([schema-spec.md R4](./schema-spec.md)) requires authors to set `title`.
+- **`title` is the label.** If `title` is missing, the property key is used. There is no smart casing. The spec ([schema-spec.md R4](./schema-spec.md#1-authoring-rules)) says authors should set `title`; a missing title is a `missing-title` warning.
 - **`$defs` reuse is fully inlined.** Two `$ref`s to the same `$defs` entry produce two independent definition subtrees. Downstream consumers cannot detect that they came from the same source.
 
 ---

@@ -28,7 +28,7 @@ let engine;
 const onChange = () => {
   const state = engine.getState();
   const errors = Object.keys(state.validation.errors).length;
-  const issues = state.schemaIssues.length;
+  const issues = state.schemaIssues.filter(({ severity }) => severity === 'error').length;
   console.log(`errors=${errors} issues=${issues}`);
 };
 
@@ -134,7 +134,7 @@ Why the data `errors` omit `schemaPath`: ajv's full shape includes a pointer int
 
 - **Mutations are pointer-based.** Every change is identified by an RFC 6901 pointer (`/data/tags/0`). This maps directly to MCP tool parameters or agent action descriptions — no opaque handles, no field IDs.
 - **Errors are structured data, not events.** `state.validation.errors` is a pointer-keyed map of `{ keyword, instancePath, params, message }` — UIs look up by pointer, agents iterate via `Object.values()`. Per-entry shape uses the standard JSON Schema vocabulary any agent already recognizes.
-- **Schema issues are structured.** `state.schemaIssues` is an array of `{ reason, message, schemaPath, pointer, details }` where `reason` is one of `unsupported-composition` / `unsupported-type` / `type-as-array` / `missing-type` / `external-ref` / `unresolved-ref` / `unsupported-adjacent-keywords` / `invalid-pattern`. `message` is a human summary; `schemaPath` is the location in the schema source (`/$defs/…`, `$ref`s re-rooted at their target) — the spot to fix; `pointer` is the data-instance path (`/data/timeline/0/…`); `details` is a reason-specific blob (`{ type }`, `{ keyword, variants }`, `{ ref }`, `{ ref, keywords }`, `{ pattern }`, or `null`). An agent that built the schema can branch on `reason` and jump to `schemaPath` to fix it on the next attempt.
+- **Schema issues are structured.** `state.schemaIssues` is an array of `{ reason, severity, message, schemaPath, pointer, details }`. `severity` is `error`, or `warning` for `missing-document-schema` (a data schema not wrapped in a document schema), `invalid-key` (a property key that breaks R9), `missing-title` (a node without a title) and `unsupported-semantic-type` (an `x-semantic-type` the SDK ignores), which don't stop editing. Of the errors, `reason` is one of `unsupported-composition` / `unsupported-type` / `type-as-array` / `missing-type` / `external-ref` / `unresolved-ref` / `unsupported-ref` / `unsupported-adjacent-keywords` / `invalid-pattern` / `invalid-document-schema` / `misplaced-metadata`. `message` is a human summary; `schemaPath` is the location in the schema source (`/$defs/…`, `$ref`s re-rooted at their target) — the spot to fix; `pointer` is the data-instance path (`/data/timeline/0/…`); `details` is a reason-specific blob (`{ type }`, `{ keyword, variants }`, `{ ref }`, `{ ref, keywords }`, `{ semanticType, type }`, `{ pattern }`, `{ problem }`, `{ problem, keyword }`, `{ problem, key }`, `{ key }`, `{ label }`, or `null`). An agent that built the schema can branch on `reason` and jump to `schemaPath` to fix it on the next attempt.
 
 ## What schemas to write
 
