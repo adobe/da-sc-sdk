@@ -48,6 +48,7 @@ function optionalFields(definition) {
     ...(Array.isArray(definition.enumValues) && { enumValues: definition.enumValues }),
     ...(definition.semanticType && { semanticType: definition.semanticType }),
     ...(definition.sharedSchemaName && { sharedSchemaName: definition.sharedSchemaName }),
+    ...(definition.additionalProperties && { additionalProperties: true }),
     ...(definition.format && { format: definition.format }),
     ...(definition.description !== undefined && { description: definition.description }),
   };
@@ -134,6 +135,21 @@ function buildNode({
 
   byPointer[pointer] = node;
   return node;
+}
+
+/**
+ * Builds the node tree of a value from its compiled definition, such as the
+ * metadata of a document.
+ * @param {object} options The definition and the value.
+ * @param {object} options.definition The compiled definition.
+ * @param {string} options.pointer The pointer of the value.
+ * @param {unknown} options.value The value.
+ * @returns {object} The root node of the tree.
+ */
+export function buildTree({ definition, pointer, value }) {
+  return buildNode({
+    definition, pointer, value, byPointer: {},
+  });
 }
 
 /**

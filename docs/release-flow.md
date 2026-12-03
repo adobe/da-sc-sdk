@@ -8,7 +8,7 @@ Two workflows, deliberately separated by concern:
 
 | Workflow | Trigger | Purpose | Secrets |
 |---|---|---|---|
-| [`.github/workflows/main.yaml`](../.github/workflows/main.yaml) | `push` (any branch) | Lint, test, run semantic-release on `main` | `GITHUB_TOKEN` (auto-provided) |
+| [`.github/workflows/main.yaml`](../.github/workflows/main.yaml) | `push` (any branch) | Check shared schemas, lint, test, run semantic-release on `main` | `GITHUB_TOKEN` (auto-provided) |
 | [`.github/workflows/npm-publish.yml`](../.github/workflows/npm-publish.yml) | `release: [published]` | Publish the tagged version to npm | `ADOBE_BOT_NPM_TOKEN` |
 
 ### Why two files?
@@ -28,7 +28,7 @@ Two workflows, deliberately separated by concern:
 │ main.yaml  (trigger: push)             │
 │                                        │
 │   ┌──────────┐                         │
-│   │   test   │  lint + wtr tests       │
+│   │   test   │  schemas + lint + wtr   │
 │   └────┬─────┘                         │
 │        │ needs: test                   │
 │        ▼                               │
@@ -45,6 +45,8 @@ Two workflows, deliberately separated by concern:
         ▼
    no GitHub Release → npm-publish does NOT fire
 ```
+
+The test job first checks the published shared schemas: it fails when a module in `src/types/shared/` that the last release tag has was changed or removed, as [shared-schemas.md](./shared-schemas.md#versions) explains. It checks out with `fetch-depth: 0` to have the history and tags.
 
 The dry-run job prints what *would* be released if this branch were merged to `main` (next version, changelog draft). It never commits or tags.
 

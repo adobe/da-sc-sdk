@@ -40,3 +40,10 @@ export { convertHtmlToJson } from './html/html2json.js';
  * schemas by their ID.
  */
 export { getSharedSchema } from './types/lookup.js';
+
+// Document schemas describe the whole stored file, `{ metadata, data }`: the root
+// `metadata` references the shared metadata schema and `data` is the data schema.
+// `toDocumentSchema({ schema })` wraps a data schema, or returns null for a schema
+// it can't use. `validateSchema` warns about a schema that isn't a document schema
+// (`missing-document-schema`).
+export { toDocumentSchema } from './state-engine/schema/document.js';

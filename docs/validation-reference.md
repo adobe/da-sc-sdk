@@ -6,9 +6,11 @@ Companion to [`schema-spec.md`](./schema-spec.md): that document defines which
 schema keywords are *supported*; this one defines what *validation does* with
 them, keyword by keyword, with a worked example of every combination.
 
-- **Scope:** the keyword subset in `schema-spec.md` §2–5. Anything outside it is
+- **Scope:** the keyword subset in `schema-spec.md` §3–6. Anything outside it is
   ignored (see [§8](#8-what-validation-does-not-check)).
 - **Entry point:** `validateData({ schema, data })` → `{ valid, errors, schemaIssues }`.
+  With a [document schema](schema-spec.md#2-document-schema), `data` is the whole
+  file, `{ metadata, data }`.
   The stateful engine runs the same validation on every mutation.
 
 > **Example convention.** Schema snippets below omit `title` (which the spec
@@ -33,12 +35,31 @@ them, keyword by keyword, with a worked example of every combination.
 ```
 
 - `keyword` — the JSON Schema keyword that failed.
-- `instancePath` — RFC 6901 pointer into the data, rooted at `/data`.
+- `instancePath` — RFC 6901 pointer into the file, rooted at `/data`, or at `/metadata` for the metadata of a document schema.
 - `params` — keyword-specific detail (`limit`, `pattern`, `allowedValues`, `missingProperty`, `additionalProperty`, `type`).
 - `message` — a complete, capitalized, period-terminated sentence, meant to be shown directly.
 
 **One error per pointer** — the first failing check on a node wins. UI consumers
 do `errors[pointer]?.message`; agents iterate `Object.values(errors)`.
+
+### Metadata
+
+With a [document schema](schema-spec.md#2-document-schema), `metadata` is
+validated against the [metadata shared schema](schema-spec.md#metadata), and its
+errors come first, as in the file. The metadata schema is open, so `metadata`
+may hold properties it doesn't list.
+
+| `metadata` | Error |
+| ---------- | ----- |
+| `{ "schemaName": "book" }` | none |
+| `{ "schemaName": "book", "author": "Ada" }` | none |
+| missing | `/metadata` · `required` · `This field is required.` |
+| `"book"` | `/metadata` · `type` · `Must be an object.` |
+| `{}` | `/metadata/schemaName` · `required` · `This field is required.` |
+| `{ "schemaName": "book", "title": 3 }` | `/metadata/title` · `type` · `Must be a string.` |
+
+Passing only the content, such as `{ "name": "Ada" }`, reports both `/metadata`
+and `/data` as required.
 
 ---
 
@@ -50,7 +71,8 @@ Five rules explain every behavior below.
 
 Validation runs against exactly what the author is editing — including rows they
 have added but not yet filled. It is **authoring-time feedback**, not a check of
-the persisted artifact. (Saving prunes empties; see §2.2.)
+the persisted artifact. (Whether saving keeps empty values depends on the
+storage; see §7.)
 
 ### 2.2 "Form-empty" means absent — recursively
 
@@ -389,6 +411,10 @@ matches AJV: with one item present it reports the nested error, not a `chapters`
 
 ## 7. Empty-value & prune reference
 
+> The *Saved* column shows today's DA storage, which prunes empty values on
+> save. Other storage may keep them. A schema MUST NOT depend on either (see
+> [`schema-spec.md` §8](./schema-spec.md#8-empty-value-semantics)).
+
 | Document | Schema | Verdict | Saved (pruned) |
 | -------- | ------ | ------- | -------------- |
 | `{ "status": "" }` | optional enum | valid (absent) | `{}` — key dropped |
@@ -405,13 +431,15 @@ entirely. What validation calls "absent" is exactly what pruning removes.
 
 ## 8. What validation does *not* check
 
-Only the keywords in `schema-spec.md` §2–5 are validated. Any other constraint
-keyword is **silently ignored** — the SDK does not enforce it, and data that
-violates it will still be reported valid:
+Only the keywords in `schema-spec.md` §3–6 are validated. Any other keyword
+MUST NOT be used ([§7](./schema-spec.md#7-scope)); this section only describes
+what happens if one is. A constraint keyword outside §3–6 is **silently
+ignored** — the SDK does not enforce it, and data that violates it will still
+be reported valid:
 
 `multipleOf`, `const`, `uniqueItems`, `exclusiveMinimum`, `exclusiveMaximum`,
 `enum` on non-string types, `format` values other than `date` / `time` /
-`date-time` (e.g. `email`, `uri`, `uuid`), and anything else outside §2–5.
+`date-time` (e.g. `email`, `uri`, `uuid`), and anything else outside §3–6.
 
 (`format: date | time | date-time` **is** validated — see §3.)
 
@@ -446,3 +474,4 @@ validity against a full JSON Schema validator for that keyword.
 | type (integer) | `Must be an integer.` |
 | type (boolean) | `Must be a boolean.` |
 | type (array) | `Must be an array.` |
+| type (object, `metadata` only) | `Must be an object.` |

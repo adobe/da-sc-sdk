@@ -5,7 +5,34 @@ Reference specification for JSON Schemas consumed by this SDK. Defines the compl
 - **Dialect:** JSON Schema 2020-12 (subset — see rules and supported keywords below)
 - **Audience:** schema authors and code-generation agents
 
-> A conformant schema uses only the constructs documented here. Anything else has no effect.
+The key words MUST, MUST NOT, SHOULD and MAY are to be read as described in
+[RFC 2119](https://www.rfc-editor.org/rfc/rfc2119).
+
+> A conformant schema is a [document schema](#2-document-schema). It follows every
+> rule in this specification and uses only the constructs documented here.
+> This specification is an allowlist: anything it doesn't document MUST NOT be
+> used (see [§7](#7-scope)).
+
+The SDK reports the rules it can check as schema issues (`schemaIssues`):
+
+- A broken SHOULD rule is a `warning`. The schema stays valid and editable.
+- A broken MUST rule is an `error`, with three exceptions that are `warning`s so
+  that older schemas keep working. Still treat them as MUST rules:
+  - a schema that isn't a document schema (R11, see
+    [Data schemas](#data-schemas));
+  - an `x-semantic-type` on a non-string or with an unknown value (see
+    [§4](#4-supported-annotations)), which is ignored;
+  - `definitions` instead of `$defs` (R8, see
+    [§6](#6-supported-structural-keywords)).
+
+The only warnings are `missing-title`, `invalid-key`,
+`missing-document-schema`, `unsupported-semantic-type` and
+`deprecated-definitions`. Every other issue named in this specification is an
+error.
+
+An error makes the schema invalid: `validateSchema` returns `valid: false`, and
+no document validates against it. Fix every error. Don't rely on what the SDK
+does with the construct that caused it.
 
 ---
 
@@ -13,23 +40,129 @@ Reference specification for JSON Schemas consumed by this SDK. Defines the compl
 
 A conformant schema satisfies every rule below.
 
-| # | Rule |
-| - | ---- |
-| R1 | Every node must declare `type` explicitly. Inference from `properties`, `items`, or `enum` is not relied upon. A node with a shared schema `$ref` leaves it out, since the shared schema declares it. |
-| R2 | `type` must be exactly one of: `"string"`, `"number"`, `"integer"`, `"boolean"`, `"object"`, `"array"`. |
-| R3 | `type` must not be an array (no `["string", "null"]`). |
-| R4 | Every node must define `title`. For a shared schema, set it adjacent to the `$ref`. |
-| R5 | Every `object` node defines its fields via `properties`. |
-| R6 | Every `array` node defines its element schema via `items` (a single schema object, not an array). |
-| R7 | Repeated shapes are factored into `$defs` and referenced via `$ref`. |
-| R8 | `$ref` values must be same-document JSON Pointers (`#/...`) or the `$id` of a shared schema (see [Shared schemas](#shared-schemas)). |
-| R9 | Property keys must begin with a letter (`a–z`, `A–Z`) and contain only letters, digits (`0–9`), and hyphens (`-`). |
-| R10 | The property keys `metadata` and `section-metadata` are reserved. They must not appear in `properties`. |
-| R11 | The root schema may declare `type: "object"` or `type: "array"`. |
+The **Issue** column names the schema issue the SDK reports when a rule is
+broken. A dash means the SDK doesn't check the rule.
+
+| # | Rule | Issue |
+| - | ---- | ----- |
+| R1 | Every node MUST declare `type`, except a node with a `$ref`, which takes its type from the target (see [§6](#6-supported-structural-keywords)). | `missing-type` |
+| R2 | `type` MUST be one of `"string"`, `"number"`, `"integer"`, `"boolean"`, `"object"` or `"array"`. | `unsupported-type` |
+| R3 | `type` MUST NOT be an array, such as `["string", "null"]`. There is no `null` value: to let a value be unknown, leave its key out of `required` (see [§8](#8-empty-value-semantics)). | `type-as-array` |
+| R4 | Every node SHOULD have a `title`. For a shared schema, set it next to the `$ref`. A local `$ref` (`#/$defs/...`) takes the `title` of its target; set one next to the `$ref` to replace it. Without a title, forms show the property key. | `missing-title` (warning) |
+| R5 | Every `object` node MUST list its fields in `properties`. | — |
+| R6 | Every `array` node MUST define its item schema in `items`, as one schema object, not an array. | — |
+| R7 | A shape that repeats SHOULD be defined once in `$defs` and referenced with `$ref`. | — |
+| R8 | A `$ref` MUST point to an entry of `$defs` (`#/$defs/<name>`) or be the `$id` of a shared schema (see [Shared schemas](#shared-schemas)). | `external-ref`, `unresolved-ref`, `unsupported-ref`, `deprecated-definitions` (warning) |
+| R9 | A property key SHOULD start with a letter (`a–z`, `A–Z`) and contain only letters, digits (`0–9`) and hyphens (`-`). | `invalid-key` (warning) |
+| R10 | Withdrawn. It reserved the property keys `metadata` and `section-metadata`, which are now allowed (see [Property key rules](#property-key-rules)). | — |
+| R11 | The schema MUST be a [document schema](#2-document-schema), and its `data` MUST be `type: "object"` or `type: "array"`. | `missing-document-schema` (warning for now), `invalid-document-schema` |
 
 ---
 
-## 2. Supported types
+## 2. Document schema
+
+A schema describes the whole stored file, `{ "metadata": …, "data": … }`. Its root
+has two properties:
+
+- `metadata` references the `metadata` shared schema. The SDK defines its shape.
+- `data` is the data schema: the fields that authors edit. Sections 3 to 6
+  describe what it can contain, and their examples show `data` or a part of it.
+
+Because the schema describes the whole file, any JSON Schema validator can check
+the structure of a stored file against it. The SDK also treats empty values, such
+as `""`, as absent (§8). So it reports a missing required value where a plain
+validator may accept an empty one.
+
+A stored file MUST contain `data`. An empty `data`, such as `{}` or `[]`, is valid
+unless the data schema requires content, for example with `required` or
+`minItems`.
+
+```json
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Book",
+  "type": "object",
+  "properties": {
+    "metadata": {
+      "title": "Metadata",
+      "$ref": "https://headless.adobe.net/schemas/shared/metadata/versions/1.0.0"
+    },
+    "data": {
+      "title": "Book",
+      "type": "object",
+      "required": ["name"],
+      "properties": {
+        "name":   { "type": "string", "title": "Name" },
+        "author": { "$ref": "#/$defs/Author" }
+      }
+    }
+  },
+  "required": ["metadata", "data"],
+  "additionalProperties": false,
+  "$defs": {
+    "Author": {
+      "type": "object",
+      "title": "Author",
+      "properties": { "name": { "type": "string", "title": "Name" } }
+    }
+  }
+}
+```
+
+A schema is a document schema when its root `properties.metadata.$ref` is the
+`$id` of a version of the `metadata` shared schema.
+
+### Root rules
+
+The root of a document schema MUST follow these rules. The SDK reports each
+broken rule as an `invalid-document-schema` error. `details.problem` names the
+rule.
+
+| Rule | `details.problem` |
+| ---- | ----------------- |
+| The root is `type: "object"`. | `root-type` |
+| The root has no `$ref`, `allOf`, `oneOf` or `anyOf`. | `root-keyword` |
+| `properties` has only `metadata` and `data`. | `extra-property` |
+| `required` lists `metadata` and `data`. | `required` |
+| `additionalProperties` is `false` or left out. | `additional-properties` |
+| `data` is present. | `missing-data` |
+| `data` is `type: "object"` or `type: "array"`. | `data-type` |
+
+- Put `$schema`, `$id` and `$defs` on the root, not on `data`. A `$ref` such as
+  `#/$defs/Author` then resolves from anywhere in the schema. `$schema` and
+  `$id` are optional, and the SDK doesn't check them.
+- `data` MAY be a `$ref` to an object or array schema in `$defs`.
+- Set `title` on `data` (R4). The root `title` names the schema.
+
+### Metadata
+
+In the schema, `metadata` holds a `title` and a `$ref` to the newest version of
+the `metadata` shared schema, as in the example above.
+
+The stored `metadata` follows that shared schema. Version 1.0.0 has these
+properties:
+
+| Property | Required | Value |
+| -------- | -------- | ----- |
+| `schemaName` | Yes | The name of the document's schema. In DA, this is the file name of the schema without its extension, such as `book`. It also names the block that holds `data`, so it MUST NOT be `metadata` or `section-metadata`. |
+| `title` | No | The title of the document. The root `title` of the schema is the name of the content type, not of one document. |
+
+Version 1.0.0 also allows other properties, so later versions can add more.
+
+A `$ref` to the `metadata` shared schema anywhere else, also through `$defs`, is a
+`misplaced-metadata` error.
+
+### Data schemas
+
+A schema without the root `metadata` reference is a data schema. This is the
+older format, where the root is the data itself. The SDK still compiles and
+validates a data schema, and reports a `missing-document-schema` warning. Don't
+write new data schemas. To convert one, call `toDocumentSchema` (see the
+[README](../README.md#document-schemas)).
+
+---
+
+## 3. Supported types
 
 ### `string`
 
@@ -37,7 +170,7 @@ A conformant schema satisfies every rule below.
 { "type": "string", "title": "Name" }
 ```
 
-When `enum` is present, the field renders as a select dropdown (see §4).
+When `enum` is present, the field renders as a select dropdown (see §5).
 
 ### `number`
 
@@ -81,14 +214,19 @@ Fields are declared in `properties`. `required` is an array of property names.
 
 #### Property key rules
 
-Property keys must begin with a letter (`a–z`, `A–Z`) and contain only letters, digits (`0–9`), and hyphens (`-`).
+A property key SHOULD start with a letter (`a–z`, `A–Z`) and contain only
+letters, digits (`0–9`) and hyphens (`-`) (R9).
 
 ```
 valid:   name  firstName  first-name  My-Field  field1  h1
 invalid: _name  my.field  123abc
 ```
 
-The keys `metadata` and `section-metadata` are reserved and must not appear in `properties`.
+The keys `metadata` and `section-metadata` are allowed. In DA HTML, the SDK
+stores a nested value as an EDS block named after its key. EDS reads blocks
+with these two names as page and section metadata, so the SDK writes them as
+`x-metadata` and `x-section-metadata`. The key itself is stored unchanged and
+reads back as it was.
 
 ### `array`
 
@@ -138,7 +276,7 @@ Array of arrays (the inner array must declare its own `items`):
 
 ### Nesting
 
-Any supported type may appear inside `properties` or `items`. Objects can contain objects and arrays; arrays can contain objects, primitives, or other arrays. Nesting depth is not limited by the schema rules — keep nesting shallow for readability (see §8).
+Any supported type may appear inside `properties` or `items`. Objects can contain objects and arrays; arrays can contain objects, primitives, or other arrays. Nesting depth is not limited by the schema rules — keep nesting shallow for readability (see §9).
 
 ```json
 {
@@ -177,13 +315,14 @@ Any supported type may appear inside `properties` or `items`. Objects can contai
 
 ---
 
-## 3. Supported annotations
+## 4. Supported annotations
 
-These keywords describe presentation. They do not constrain the value.
+`title`, `description`, `default` and `readOnly` describe presentation and
+don't constrain the value. `required` makes the named properties mandatory.
 
 | Keyword     | Type      | Applies to | Effect |
 | ----------- | --------- | ---------- | ------ |
-| `title`     | string    | any        | Label shown above the input. **Required on every node** (rule R4). |
+| `title`     | string    | any        | Label shown above the input. **Set it on every node** (R4). |
 | `description` | string  | any        | Help text shown with the field (above the input). Does not constrain the value. |
 | `default`   | matches type | any     | Pre-fills the field when the document has no value. |
 | `readOnly`  | boolean   | any        | Disables the input. The value remains visible. |
@@ -205,8 +344,7 @@ These keywords describe presentation. They do not constrain the value.
 ### Vendor annotations
 
 Vendor extensions are keywords outside standard JSON Schema, prefixed `x-`. They carry presentation
-intent and do not constrain the value. Only the keywords and values defined below are recognized;
-anything else is ignored.
+intent and do not constrain the value. Only the keywords and values defined below may be used.
 
 | Keyword | Type | Applies to | Effect |
 | ------- | ---- | ---------- | ------ |
@@ -221,9 +359,9 @@ single-line value.
 { "type": "string", "title": "Summary", "maxLength": 2000, "x-semantic-type": "long-text" }
 ```
 
-- Valid only on `string`; on any other type it is ignored.
+- It MUST be used only on `string`, with the value `long-text` or `rich-text`. Otherwise it is ignored and reported as an `unsupported-semantic-type` warning.
 - If `enum` or a supported `format` is also present, that keyword applies and `x-semantic-type` has no effect (it is vendor glue; the standard keyword wins).
-- `long-text` and `rich-text` are the defined values; any other value is ignored.
+- `long-text` and `rich-text` are the only values.
 - Does not affect validation — `minLength`, `maxLength`, and `pattern` apply independently (for `rich-text` they count the stored markup).
 
 `rich-text` declares that the string holds formatted text stored as a canonical HTML subset. The subset is part of what EDS keeps when it delivers a page, and [src/html/rich-text/allowlist.js](../src/html/rich-text/allowlist.js) lists it. The rich-text editor mirrors that list.
@@ -256,14 +394,14 @@ Each value with text content is stored in a block of its own. The block has one 
 ```
 
 - `convertJsonToHtml({ json, model })` writes this form. Without the model, the value is escaped and written as text in its cell.
-- A value without text content is left out on save, like an empty value.
+- `convertJsonToHtml` leaves out a value without text content, like an empty value.
 - `convertHtmlToJson({ html })` reads the cell of the referenced block and sanitizes it. It needs no schema.
 - Markup inside the value's cell itself is not read as rich text. It reads like any other cell, as text or, with a list, as an array.
 - A `self://<type>#…` reference whose type has no markup codec stays text.
 
 ---
 
-## 4. Supported constraints
+## 5. Supported constraints
 
 These keywords restrict the value. Validation reports an error when violated.
 
@@ -293,7 +431,7 @@ On a single `string` node, do not combine `enum`, `format`, and `x-semantic-type
 
 `minimum` and `maximum` are inclusive bounds. For numeric range constraints, only these are supported.
 
-`pattern` is a regular expression following the ECMA 262 grammar. Use it for shape constraints (slugs, identifiers); use `enum` for closed value sets.
+`pattern` is a regular expression following the ECMA 262 grammar. Use it for shape constraints (slugs, identifiers); use `enum` for closed value sets. There is no `format` for email addresses or URLs; use `pattern` for them too.
 
 ```json
 {
@@ -302,6 +440,14 @@ On a single `string` node, do not combine `enum`, `format`, and `x-semantic-type
   "minLength": 3,
   "maxLength": 30,
   "pattern": "^[a-z0-9-]+$"
+}
+```
+
+```json
+{
+  "type": "string",
+  "title": "Email",
+  "pattern": "^[^@\\s]+@[^@\\s]+$"
 }
 ```
 
@@ -317,7 +463,7 @@ control, and the stored value is constrained to a single canonical shape.
 | `time`      | Floating wall-clock time (24-hour)  | `HH:MM` or `HH:MM:SS`     | `09:30`                  |
 | `date-time` | Absolute instant, in UTC            | `YYYY-MM-DDTHH:MM:00Z`    | `2026-08-14T13:00:00Z`   |
 
-- Valid only on `string`. On any other type it is ignored.
+- Use it only on `string`.
 - If `enum` is also present, `enum` applies and `format` has no effect.
 - If `x-semantic-type` is also present, `format` wins — a supported `format` beats the vendor `x-semantic-type` hint.
 - **`date` and `time` are floating** — they carry no time zone and mean the same
@@ -325,7 +471,8 @@ control, and the stored value is constrained to a single canonical shape.
 - **`date-time` is an absolute instant, stored in UTC** (trailing `Z`) at minute
   precision with zero seconds — exactly `YYYY-MM-DDTHH:MM:00Z`. A single
   canonical form guarantees that any two writers produce identical, comparable
-  values.
+  values. To store an instant with seconds, truncate it to the minute:
+  `2026-08-14T11:00:30Z` is stored as `2026-08-14T11:00:00Z`.
 
 The value is validated for both shape and real calendar/clock validity:
 
@@ -344,20 +491,20 @@ The value is validated for both shape and real calendar/clock validity:
 { "type": "string", "title": "Event start",   "format": "date-time" }
 ```
 
-An empty value is absent (§7): an optional date/time field may be left blank, and
+An empty value is absent (§8): an optional date/time field may be left blank, and
 `format` is not enforced on an absent value.
 
 ---
 
-## 5. Supported structural keywords
+## 6. Supported structural keywords
 
 | Keyword       | Type   | Notes |
 | ------------- | ------ | ----- |
 | `type`        | string | Rules R1–R3. |
 | `properties`  | object | Required on every `object`. |
 | `items`       | object | Required on every `array`. A single schema, not an array. |
-| `$ref`        | string | Same-document (`#/...`), or the `$id` of a shared schema. |
-| `$defs`       | object | Container for reusable schemas referenced via `$ref`. |
+| `$ref`        | string | An entry of `$defs` (`#/$defs/<name>`), or the `$id` of a shared schema. |
+| `$defs`       | object | Container for reusable schemas referenced via `$ref`. In a document schema, it is on the root (§2). |
 
 `$ref` and `$defs`:
 
@@ -383,6 +530,24 @@ An empty value is absent (§7): an optional date/time field may be left blank, a
 }
 ```
 
+In a document schema, `$defs` is on the root, next to `properties.data`, as in §2.
+
+A local `$ref` MUST point to an entry of `$defs`, such as `#/$defs/Contact`.
+A pointer into another part of the schema, such as `#/properties/owner` or
+`#/$defs/Contact/properties/name`, is an `unsupported-ref` error.
+
+`definitions` is the deprecated draft-07 name of `$defs`. Don't use it. In
+older schemas, a `#/definitions/<name>` reference still resolves, and the
+schema gets a `deprecated-definitions` warning at `/definitions`. To fix it,
+rename `definitions` to `$defs`, and change each reference to `#/$defs/<name>`.
+
+Next to a local `$ref`, only `title`, `description`, `readOnly` and `default`
+may be set; each replaces the target's keyword. A `type` that is the same as
+the target's type may also be set; it changes nothing. Any other keyword, or a
+`type` that differs from the target's, is an
+`unsupported-adjacent-keywords` error, and `details.keywords` names them. For a
+different shape, add another entry to `$defs`.
+
 ### Shared schemas
 
 A shared schema is a common shape, such as an image, that the SDK publishes
@@ -396,6 +561,19 @@ https://headless.adobe.net/schemas/shared/{name}/versions/{version}
 | ---- | ------- | --------------- |
 | `image` | Images, such as a photo or a logo | 1.1.0 |
 | `file` | Any other asset, such as a document (e.g. a PDF) or a video | 1.1.0 |
+| `metadata` | The root `metadata` of a [document schema](#2-document-schema), and nowhere else | 1.0.0 |
+
+The properties of `image` and `file` (the properties of `metadata` are in
+[§2](#2-document-schema)):
+
+| Shared schema | Property | Type | Required |
+| ------------- | -------- | ---- | -------- |
+| `image` | `src` — the URL or path of the asset | `string` | yes |
+| `image` | `alt` — a text alternative | `string` | no |
+| `file` | `src` — the URL or path of the asset | `string` | yes |
+
+A shared schema has no other properties, and the kind of file (such as PDF or
+video) can't be restricted.
 
 ```json
 {
@@ -412,7 +590,7 @@ https://headless.adobe.net/schemas/shared/{name}/versions/{version}
 ```
 
 The SDK holds every shared schema and never fetches one. A `$ref` to a shared
-schema this SDK doesn't have is a schema issue (`external-ref`). For a newer
+schema this SDK doesn't have is an `external-ref` error. For a newer
 version of a shared schema it knows, the message asks to update the SDK.
 
 The field's value has the shape of the shared schema. The model node of the
@@ -430,14 +608,14 @@ The shared schema owns its shape. Only these keywords may be adjacent to the
 | `default` | A value in the shape of the shared schema. |
 | `required` | Makes properties of the shared schema required, such as `["alt"]` for an image. Listing one it already requires changes nothing. |
 
-Any other keyword that could change the value, such as `type`, `properties` or
-`additionalProperties`, is a schema issue (`unsupported-adjacent-keywords`), and
-`details.keywords` names them. So is a `required` that names other properties.
-This also applies to keywords adjacent to a local `$ref` that resolves to a
-shared schema. `$comment`, `examples`, `deprecated`,
-`writeOnly` and `x-*` keywords are ignored.
+No other keyword may be set next to a shared schema `$ref`, and `required` may
+name only properties of the shared schema. This also applies to keywords
+adjacent to a local `$ref` that resolves to a shared schema. Any other keyword,
+including `$comment` and `x-*` keywords, or a `required` that names other
+properties, is an `unsupported-adjacent-keywords` error, and `details.keywords`
+names them.
 
-A shared schema value whose properties are all empty has no value (§7). A
+A shared schema value whose properties are all empty has no value (§8). A
 required one that is empty is flagged as a field, `"This field is required."`,
 and its own required properties are checked only once it has a value. An item of
 an array is checked like any other item, so a blank image item reports its `src`
@@ -445,20 +623,26 @@ as required.
 
 ---
 
-## 6. Scope
+## 7. Scope
 
-Any keyword, type, or construct not listed in §2–5 is ignored by the SDK.
+This specification is an allowlist. Any keyword, type, value or construct not
+listed in §2–6 MUST NOT be used.
+
+The SDK doesn't check every case: it reports some as errors and ignores the
+rest. A schema without issues can still be non-conformant.
 
 ---
 
-## 7. Empty value semantics
+## 8. Empty value semantics
 
-The SDK treats unfilled values as absent.
+The SDK validates an unfilled value as absent. These rules are about
+validation only: whether the saved document keeps an empty value depends on
+the storage, and a schema MUST NOT depend on it.
 
-- An empty string (`""`), a whitespace-only string, an empty array (`[]` or one whose items are all empty), and an empty object (`{}` or one whose fields are all empty) are considered absent.
-- Constraints (`enum`, `pattern`, `minLength`, etc.) are not enforced on absent optional fields.
+- An empty string (`""`), a whitespace-only string, an empty array (`[]`), and an empty object (`{}` or one whose fields are all empty) are considered absent.
+- Constraints (`enum`, `pattern`, `minLength`, `minItems`, etc.) are not enforced on absent optional fields. So `minItems` alone doesn't make an array require items; to require at least one, list the array in `required`.
 - A `required` value that is absent is flagged. The message matches the control: `"This field is required."` for a field, `"This section is required."` for an object, and the item count for an array.
-- Absent values are stripped from the saved document.
+- There is no `null` value (R3). An optional field is unknown when it is absent.
 
 For the schema
 
@@ -485,26 +669,144 @@ For the schema
 
 ---
 
-## 8. Best practices
+## 9. Best practices
 
 Conventions that produce a usable document and a maintainable schema.
 
 - **Set `title` on every node, including `$defs` entries and `items`.** Without it consumers fall back to the property name, which is rarely the right label.
 - **Use `enum` for closed value sets**, not `pattern`. A select dropdown communicates intent and prevents typos.
 - **Factor repeated shapes into `$defs`.** If the same object appears in two places, define it once and `$ref` to it.
-- **Use `default` to seed the most likely value.** It pre-fills the input and is preserved through the absent-stripping rule because the user does not have to do anything for it to be valid.
+- **Use `default` to seed the most likely value.** It pre-fills the input, so the user doesn't have to enter it.
 - **Use `readOnly` for fields the user must not modify.** Useful for IDs and audit fields whose value comes from the server.
 - **Reserve `required` for fields whose absence makes the document meaningless.** Do not mark a field required just to force a default — set `default` instead.
 - **Keep the schema flat.** A flat list of fields is easier to scan than a tree of nested objects.
 
 ---
 
-## 9. Complete example
+## 10. Complete example
 
-A schema exercising every supported keyword, including reusable shapes that reference each other and inline nested structures:
+A document schema that uses every supported keyword, including reusable shapes that reference each other, inline nested structures and a shared schema:
 
 ```json
 {
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Project",
+  "type": "object",
+  "properties": {
+    "metadata": {
+      "title": "Metadata",
+      "$ref": "https://headless.adobe.net/schemas/shared/metadata/versions/1.0.0"
+    },
+    "data": {
+      "type": "object",
+      "title": "Project",
+      "required": ["title", "slug", "status"],
+      "properties": {
+        "title": {
+          "type": "string",
+          "title": "Title",
+          "default": "Untitled project"
+        },
+        "slug": {
+          "type": "string",
+          "title": "Slug",
+          "minLength": 3,
+          "maxLength": 30,
+          "pattern": "^[a-z0-9-]+$"
+        },
+        "summary": {
+          "type": "string",
+          "title": "Summary",
+          "description": "A short abstract shown in listings.",
+          "maxLength": 280,
+          "x-semantic-type": "long-text"
+        },
+        "hero": {
+          "$ref": "https://headless.adobe.net/schemas/shared/image/versions/1.1.0",
+          "title": "Hero image",
+          "required": ["alt"]
+        },
+        "status": {
+          "type": "string",
+          "title": "Status",
+          "enum": ["Planning", "Active", "Completed", "On Hold"],
+          "default": "Planning"
+        },
+        "priority": {
+          "type": "integer",
+          "title": "Priority",
+          "minimum": 1,
+          "maximum": 5,
+          "default": 3
+        },
+        "score": {
+          "type": "number",
+          "title": "Score",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "publishDate": {
+          "type": "string",
+          "title": "Publish date",
+          "format": "date"
+        },
+        "publishedAt": {
+          "type": "string",
+          "title": "Published at",
+          "format": "date-time"
+        },
+        "dailyStandup": {
+          "type": "string",
+          "title": "Daily standup",
+          "format": "time"
+        },
+        "archived": {
+          "type": "boolean",
+          "title": "Archived",
+          "default": false
+        },
+        "ownerId": {
+          "type": "string",
+          "title": "Owner ID",
+          "readOnly": true
+        },
+        "tags": {
+          "type": "array",
+          "title": "Tags",
+          "maxItems": 10,
+          "items": { "type": "string", "title": "Tag" }
+        },
+        "owner": {
+          "$ref": "#/$defs/Contact"
+        },
+        "collaborators": {
+          "type": "array",
+          "title": "Collaborators",
+          "items": { "$ref": "#/$defs/Contact" }
+        },
+        "milestones": {
+          "type": "array",
+          "title": "Milestones",
+          "items": { "$ref": "#/$defs/Milestone" }
+        },
+        "links": {
+          "type": "array",
+          "title": "Links",
+          "items": {
+            "type": "object",
+            "title": "Link",
+            "required": ["url"],
+            "properties": {
+              "label": { "type": "string", "title": "Label" },
+              "url":   { "type": "string", "title": "URL", "pattern": "^https?://" }
+            }
+          }
+        }
+      }
+    }
+  },
+  "required": ["metadata", "data"],
+  "additionalProperties": false,
   "$defs": {
     "Address": {
       "type": "object",
@@ -534,107 +836,6 @@ A schema exercising every supported keyword, including reusable shapes that refe
         "name":      { "type": "string", "title": "Name", "minLength": 1, "maxLength": 80 },
         "completed": { "type": "boolean", "title": "Completed", "default": false },
         "owner":     { "$ref": "#/$defs/Contact" }
-      }
-    }
-  },
-  "type": "object",
-  "title": "Project",
-  "required": ["title", "slug", "status"],
-  "properties": {
-    "title": {
-      "type": "string",
-      "title": "Title",
-      "default": "Untitled project"
-    },
-    "slug": {
-      "type": "string",
-      "title": "Slug",
-      "minLength": 3,
-      "maxLength": 30,
-      "pattern": "^[a-z0-9-]+$"
-    },
-    "summary": {
-      "type": "string",
-      "title": "Summary",
-      "description": "A short abstract shown in listings.",
-      "maxLength": 280,
-      "x-semantic-type": "long-text"
-    },
-    "status": {
-      "type": "string",
-      "title": "Status",
-      "enum": ["Planning", "Active", "Completed", "On Hold"],
-      "default": "Planning"
-    },
-    "priority": {
-      "type": "integer",
-      "title": "Priority",
-      "minimum": 1,
-      "maximum": 5,
-      "default": 3
-    },
-    "score": {
-      "type": "number",
-      "title": "Score",
-      "minimum": 0,
-      "maximum": 100
-    },
-    "publishDate": {
-      "type": "string",
-      "title": "Publish date",
-      "format": "date"
-    },
-    "publishedAt": {
-      "type": "string",
-      "title": "Published at",
-      "format": "date-time"
-    },
-    "dailyStandup": {
-      "type": "string",
-      "title": "Daily standup",
-      "format": "time"
-    },
-    "archived": {
-      "type": "boolean",
-      "title": "Archived",
-      "default": false
-    },
-    "ownerId": {
-      "type": "string",
-      "title": "Owner ID",
-      "readOnly": true
-    },
-    "tags": {
-      "type": "array",
-      "title": "Tags",
-      "minItems": 1,
-      "maxItems": 10,
-      "items": { "type": "string", "title": "Tag" }
-    },
-    "owner": {
-      "$ref": "#/$defs/Contact"
-    },
-    "collaborators": {
-      "type": "array",
-      "title": "Collaborators",
-      "items": { "$ref": "#/$defs/Contact" }
-    },
-    "milestones": {
-      "type": "array",
-      "title": "Milestones",
-      "items": { "$ref": "#/$defs/Milestone" }
-    },
-    "links": {
-      "type": "array",
-      "title": "Links",
-      "items": {
-        "type": "object",
-        "title": "Link",
-        "required": ["url"],
-        "properties": {
-          "label": { "type": "string", "title": "Label" },
-          "url":   { "type": "string", "title": "URL", "pattern": "^https?://" }
-        }
       }
     }
   }

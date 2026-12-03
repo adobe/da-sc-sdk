@@ -11,8 +11,9 @@
  */
 
 import { compileSchema } from './schema/index.js';
+import { hasIssueErrors } from './schema/issues.js';
 import { buildModel, nodeAt } from './model.js';
-import { validateDocument } from './validation.js';
+import { validateDocument, validateMetadata } from './validation.js';
 import { getParentPointer } from '../shared/pointer.js';
 import { definitionAt } from './pointer.js';
 import { isDataEmpty } from '../shared/empty.js';
@@ -117,6 +118,24 @@ export function coerceData(value, definition) {
   return value;
 }
 
+/**
+ * Validates a document. With a document schema, it also validates `metadata`,
+ * whose errors come first, as in the file.
+ * @param {object} options The document, its model and the compiled schema.
+ * @param {object} options.document The document, `{ metadata, data }`.
+ * @param {object} options.model The model of the document.
+ * @param {object} options.compiled The result of `compileSchema`.
+ * @returns {object} The errors by pointer.
+ */
+function validateFile({ document, model, compiled }) {
+  const { errors } = validateDocument({ document, model });
+  if (!compiled?.metadataDefinition) { return errors; }
+  const metadataErrors = validateMetadata({
+    definition: compiled.metadataDefinition, metadata: document?.metadata,
+  });
+  return { ...metadataErrors, ...errors };
+}
+
 function emptyState({ document = null, schemaIssues = [] } = {}) {
   return {
     document,
@@ -165,6 +184,7 @@ function canReorder(definition, node) {
 // `getState().schemaIssues` reports the problems and mutations are no-ops.
 export function createEngine({ schema, document, onChange } = {}) {
   let state = emptyState();
+  let compiled = null;
   let definition = null;
   let schemaIssues = [];
   let model = null;
@@ -188,7 +208,7 @@ export function createEngine({ schema, document, onChange } = {}) {
       return false;
     }
     model = built;
-    const { errors } = validateDocument({ document: built.document, model });
+    const errors = validateFile({ document: built.document, model, compiled });
     commitState({
       document: built.document,
       model: built,
@@ -219,7 +239,7 @@ export function createEngine({ schema, document, onChange } = {}) {
   // Replaces the old `editor.load(...)` two-step. Runs synchronously at
   // construction. Decides an empty document with `isDataEmpty`, like save.
   {
-    const compiled = compileSchema(schema);
+    compiled = compileSchema(schema);
     const parsed = parseDocument(document);
     definition = compiled.definition;
     schemaIssues = compiled.issues ?? [];
@@ -300,19 +320,22 @@ export function createEngine({ schema, document, onChange } = {}) {
 
 // Schema-only validation. Use when you want to know "is this schema well-formed
 // per docs/schema-spec.md?" without involving any data. Returns
-// `{ valid, schemaIssues }`. `valid` is true iff `schemaIssues` is empty.
+// `{ valid, schemaIssues }`. `valid` is true iff no issue in `schemaIssues` is an
+// error; warnings, such as `missing-document-schema`, keep it valid.
 export function validateSchema({ schema } = {}) {
   const compiled = compileSchema(schema);
   const schemaIssues = compiled?.issues ?? [];
   return {
-    valid: schemaIssues.length === 0 && !!compiled?.definition,
+    valid: !hasIssueErrors(schemaIssues) && !!compiled?.definition,
     schemaIssues,
   };
 }
 
 // Data validation against a schema. Returns `{ valid, errors, schemaIssues }`.
-// `valid` is true iff `schemaIssues` AND `errors` are both empty — you can't
-// claim a document is valid against a broken schema. Symmetric with
+// With a document schema, `data` is the whole file, `{ metadata, data }`, and
+// `metadata` is validated too.
+// `valid` is true iff `errors` is empty AND no issue in `schemaIssues` is an
+// error — you can't claim a document is valid against a broken schema. Symmetric with
 // `validateSchema`: both validators expose `valid` + `schemaIssues`;
 // `validateData` adds `errors` for data-level failures.
 export function validateData({ schema, data } = {}) {
@@ -321,9 +344,13 @@ export function validateData({ schema, data } = {}) {
   if (!compiled?.definition) {
     return { valid: false, errors: {}, schemaIssues };
   }
-  const document = { metadata: {}, data: data ?? {} };
+  let document = { metadata: {}, data: data ?? {} };
+  if (compiled.document) {
+    const file = isJsonObject(data) ? data : {};
+    document = { metadata: file.metadata, data: file.data };
+  }
   const model = buildModel({ definition: compiled.definition, document });
-  const { errors } = validateDocument({ document, model });
-  const valid = schemaIssues.length === 0 && Object.keys(errors).length === 0;
+  const errors = validateFile({ document, model, compiled });
+  const valid = !hasIssueErrors(schemaIssues) && Object.keys(errors).length === 0;
   return { valid, errors, schemaIssues };
 }

@@ -18,12 +18,13 @@ import image from '../../src/types/shared/image/1.0.0.js';
 describe('validateData', () => {
   it('returns valid=true and an empty errors map for a clean document', () => {
     const result = validateData({
-      schema: { type: 'object', properties: { name: { type: 'string', title: 'Name' } } },
+      schema: { type: 'object', title: 'Person', properties: { name: { type: 'string', title: 'Name' } } },
       data: { name: 'Alice' },
     });
     expect(result.valid).to.equal(true);
     expect(result.errors).to.deep.equal({});
-    expect(result.schemaIssues).to.deep.equal([]);
+    expect(result.schemaIssues.map(({ reason, severity }) => [reason, severity]))
+      .to.deep.equal([['missing-document-schema', 'warning']]);
   });
 
   it('returns valid=false when data has errors', () => {
@@ -138,7 +139,7 @@ describe('validateData', () => {
       ],
     });
     expect(result.errors).to.deep.equal({});
-    expect(result.schemaIssues).to.deep.equal([]);
+    expect(result.schemaIssues.filter(({ severity }) => severity === 'error')).to.deep.equal([]);
   });
 
   it('flags a required-field violation inside an array-root item', () => {

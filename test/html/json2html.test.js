@@ -161,6 +161,20 @@ describe('JSON to HTML Conversion', () => {
     expect(convertHtmlToJson({ html }).json.data).to.deep.equal(json.data);
   });
 
+  it('prefixes block names EDS reserves for metadata, and reads the keys back', () => {
+    const json = {
+      metadata: { schemaName: 'deck' },
+      data: { metadata: { author: 'A' }, 'Section Metadata': [{ style: 'dark' }] },
+    };
+
+    const html = json2html({ json });
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    const classes = [...doc.querySelectorAll('main > div > div')].map((block) => block.className);
+
+    expect(classes).to.deep.equal(['da-form', 'deck', 'x-metadata x-metadata-1', 'x-section-metadata x-section-metadata-2']);
+    expect(convertHtmlToJson({ html }).json.data).to.deep.equal(json.data);
+  });
+
   it('should create nested blocks for object values', () => {
     const json = {
       metadata: {

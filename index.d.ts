@@ -50,13 +50,30 @@ export type SchemaIssueReason =
   | 'missing-type'              // a node without `type`
   | 'external-ref'              // a `$ref` that is neither `#/...` nor a shared schema `$id`
   | 'unresolved-ref'            // a `#/...` `$ref` that points to nothing
-  | 'unsupported-adjacent-keywords' // keywords adjacent to a shared schema `$ref` that would change it
-  | 'invalid-pattern';          // a `pattern` that isn't a valid regular expression
+  | 'unsupported-ref'           // a `#/...` `$ref` that is not `#/$defs/<name>`
+  | 'unsupported-adjacent-keywords' // keywords adjacent to a `$ref` that are not allowed there
+  | 'unsupported-semantic-type' // `x-semantic-type` on a non-string, or with an unknown value (a warning)
+  | 'invalid-pattern'           // a `pattern` that isn't a valid regular expression
+  | 'invalid-document-schema'   // a document schema whose root isn't `{ metadata, data }`
+  | 'misplaced-metadata'        // the metadata schema referenced anywhere but the root `metadata`
+  | 'missing-document-schema'   // a data schema, not wrapped in a document schema (a warning)
+  | 'invalid-key'               // a property key that breaks rule R9 (a warning)
+  | 'missing-title';            // a node without `title`, rule R4 (a warning)
+
+/**
+ * How serious a schema issue is. An `error` means the SDK can't fully compile the
+ * schema. A `warning` doesn't affect compiling, so a schema whose issues are all
+ * warnings is still valid and editable. Only `missing-document-schema`,
+ * `invalid-key`, `missing-title` and `unsupported-semantic-type` are warnings.
+ */
+export type SchemaIssueSeverity = 'error' | 'warning';
 
 /** A problem the SDK found in a schema. */
 export interface SchemaIssue {
   /** What is wrong, as a stable code. */
   reason: SchemaIssueReason;
+  /** Whether the issue is an error or only a warning. */
+  severity: SchemaIssueSeverity;
   /** A readable summary of the issue. `schemaPath` and `pointer` give its location. */
   message: string;
   /**
@@ -76,7 +93,7 @@ export interface SchemaIssue {
     /** The unsupported `type`. */
     type?: string | string[];
     /** The composition keyword. */
-    keyword?: 'allOf' | 'oneOf' | 'anyOf';
+    keyword?: 'allOf' | 'oneOf' | 'anyOf' | '$ref';
     /** How many schemas the composition lists. */
     variants?: number;
     /** The `$ref` the issue is about. */
@@ -85,6 +102,11 @@ export interface SchemaIssue {
     pattern?: string;
     /** The keywords adjacent to a shared schema `$ref` to remove. */
     keywords?: string[];
+    /** The root property a document schema must not have. */
+    key?: string;
+    /** What is wrong with the root of a document schema. */
+    problem?: 'root-type' | 'root-keyword' | 'extra-property' | 'required'
+      | 'additional-properties' | 'missing-data' | 'data-type';
   } | null;
 }
 
@@ -111,7 +133,10 @@ export type ValidationKeyword =
  */
 export interface ValidationError {
   keyword: ValidationKeyword;
-  /** Where the error is, as an RFC 6901 pointer rooted at `/data`. */
+  /**
+   * Where the error is, as an RFC 6901 pointer rooted at `/data`, or at
+   * `/metadata` for the metadata of a document schema.
+   */
   instancePath: JsonPointer;
   /** Details for the keyword, such as `{ limit: 3 }` for `minLength` or
    *  `{ allowedValues }` for `enum`. */
@@ -178,6 +203,8 @@ export interface ModelNode {
    * although it is an object.
    */
   sharedSchemaName?: string;
+  /** True for an object that allows properties its schema doesn't list, such as metadata. */
+  additionalProperties?: true;
   // Unsupported fields
   unsupported?: {
     reason: string;
@@ -267,7 +294,9 @@ export function createEngine(options?: {
 
 /**
  * Checks a schema against what the SDK supports, without any data. `valid` is
- * true when `schemaIssues` is empty.
+ * true when no issue in `schemaIssues` is an error. A data schema, one not
+ * wrapped in a document schema, is valid with a `missing-document-schema`
+ * warning.
  */
 export function validateSchema(options?: {
   schema: unknown;
@@ -275,8 +304,11 @@ export function validateSchema(options?: {
 
 /**
  * Validates data against a schema. `errors` lists the data's errors by pointer,
- * and `schemaIssues` the schema's problems. `valid` is true only when both are
- * empty, because data can't be valid against a broken schema.
+ * and `schemaIssues` the schema's problems. `valid` is true only when `errors` is
+ * empty and no schema issue is an error, because data can't be valid against a
+ * broken schema. Warnings don't affect `valid`. With a document
+ * schema, `data` is the whole file, `{ metadata, data }`, and the metadata
+ * errors come first.
  */
 export function validateData(options?: {
   schema: unknown;
@@ -333,5 +365,16 @@ export function getSharedSchema(options?: {
   name: string;
   version: string;
 }): { schema: SharedSchema } | { error: string };
+
+/**
+ * Wraps a data schema in a document schema. `$schema`, `$id` and `$defs` move
+ * to the root, and the root `metadata` references the newest metadata schema.
+ * A schema that only references one of its `$defs` (`"$ref": "#/$defs/Page"`)
+ * keeps the reference in `data`.
+ * @returns The document schema, or `null` when the schema is not an object or
+ *   array schema (or a reference to one in its `$defs`) or is already a
+ *   document schema.
+ */
+export function toDocumentSchema(options?: { schema: unknown }): Record<string, unknown> | null;
 
 // #endregion

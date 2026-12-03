@@ -54,10 +54,16 @@ function writesNothing({ html, pointer }) {
   return isData(pointer) && !html;
 }
 
+// EDS reads blocks with these names as page or section metadata.
+const RESERVED_BLOCK_NAMES = new Set(['metadata', 'section-metadata']);
+
 // A block's name is its key as a class name, the way EDS names classes, so a
 // key with spaces or other characters stays one class the reader can match.
+// A reserved name gets an `x-` prefix. The reader takes the key from the row
+// and finds the block by its reference ID, so the name needs no reverting.
 function blockName(key) {
   const name = key.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+  if (RESERVED_BLOCK_NAMES.has(name)) { return `x-${name}`; }
   return name || 'block';
 }
 

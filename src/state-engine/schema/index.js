@@ -11,13 +11,59 @@
  */
 
 import { deepClone } from '../../shared/clone.js';
-import { DATA_POINTER, appendPointer } from '../../shared/pointer.js';
+import { DATA_POINTER, METADATA_POINTER, appendPointer } from '../../shared/pointer.js';
 import { findSharedSchemaById, parseSharedSchemaName } from '../../types/index.js';
 import { isSupportedSemanticType } from '../../types/semantic.js';
-import { ISSUE_REASONS, issueMessage } from './issues.js';
+import {
+  ISSUE_REASONS, hasIssueErrors, issueMessage, issueSeverity,
+} from './issues.js';
+import {
+  METADATA_SCHEMA_PATH, ROOT_KEYWORDS, documentShapeIssues, isDocumentSchema,
+  isMetadataReference, missingDocumentIssue,
+} from './document.js';
 import {
   SHARED_SCHEMA_REF, resolveSharedSchemaRef, unsupportedAdjacentKeywords,
+  unsupportedLocalAdjacentKeywords,
 } from './shared.js';
+
+/**
+ * A local `$ref` points to an entry of `$defs`. Older schemas use the deprecated draft-07
+ * `definitions` instead, which still resolves, with a `deprecated-definitions` warning.
+ * No other pointer resolves.
+ */
+const LOCAL_REF_PATTERN = /^#\/(\$defs|definitions)\/[^/]+$/;
+
+/**
+ * The `deprecated-definitions` warning of a schema with a root `definitions`, the draft-07
+ * name of `$defs`. It is a warning: its `#/definitions/…` references still resolve.
+ * @param {object} schema The schema as written.
+ * @returns {object[]} The warning, or no issue.
+ */
+function definitionsIssues(schema) {
+  if (schema.definitions === undefined) { return []; }
+  const reason = ISSUE_REASONS.deprecatedDefinitions;
+  return [{
+    reason,
+    message: issueMessage({ reason, details: null }),
+    schemaPath: '/definitions',
+    pointer: '',
+    details: null,
+  }];
+}
+
+/**
+ * The keywords of a `$ref` node that count as adjacent to the `$ref`. At the root
+ * of a schema, `$schema`, `$id` and `$defs` belong to the root, not to the `$ref`.
+ * @param {object} node The schema node with the `$ref`.
+ * @param {string} schemaPath The location of the node in the schema.
+ * @returns {object} The node without its root keywords when it is the root.
+ */
+function refUsage(node, schemaPath) {
+  if (schemaPath !== '/') { return node; }
+  const usage = { ...node };
+  ROOT_KEYWORDS.forEach((keyword) => delete usage[keyword]);
+  return usage;
+}
 
 function unionRequired(base = [], next = []) {
   return Array.from(new Set([...(base ?? []), ...(next ?? [])]));
@@ -74,16 +120,19 @@ function markUnsupportedComposition({
 }
 
 /**
- * Marks a node as an unsupported reference when keywords adjacent to its shared
- * schema `$ref` would change the shared schema.
+ * Marks a node as an unsupported reference when keywords adjacent to its `$ref`
+ * are not allowed there.
  * @param {object} options The node to check.
  * @param {object} options.node The schema node with the `$ref`.
- * @param {string} options.reference The `$id` of the shared schema.
+ * @param {string} options.reference The `$id` of the shared schema, or the local `$ref`.
  * @param {string} options.schemaPath Where the node is in the schema.
+ * @param {string[]} [options.keywords] The keywords to report. Defaults to those
+ *   not allowed next to a shared schema `$ref`.
  * @returns {object | null} The marked node, or null when every adjacent keyword is allowed.
  */
-function adjacentKeywordsIssue({ node, reference, schemaPath }) {
-  const keywords = unsupportedAdjacentKeywords({ node, reference });
+function adjacentKeywordsIssue({
+  node, reference, schemaPath, keywords = unsupportedAdjacentKeywords({ node, reference }),
+}) {
   if (!keywords.length) {
     return null;
   }
@@ -91,6 +140,24 @@ function adjacentKeywordsIssue({ node, reference, schemaPath }) {
     ...node,
     $ref: undefined,
     unsupportedRef: { reason: ISSUE_REASONS.unsupportedAdjacentKeywords, ref: reference, keywords },
+    schemaPath,
+  };
+}
+
+/**
+ * Marks a node as an unsupported reference to the metadata schema, which only the
+ * root `metadata` of a document schema may reference.
+ * @param {object} options The node.
+ * @param {object} options.node The schema node with the `$ref`.
+ * @param {string} options.reference The `$ref`.
+ * @param {string} options.schemaPath Where the node is in the schema.
+ * @returns {object} The marked node.
+ */
+function misplacedMetadata({ node, reference, schemaPath }) {
+  return {
+    ...node,
+    $ref: undefined,
+    unsupportedRef: { reason: ISSUE_REASONS.misplacedMetadata, ref: reference },
     schemaPath,
   };
 }
@@ -110,9 +177,18 @@ function resolveNode({
     const ref = resolved.$ref;
     const isInternal = typeof ref === 'string' && ref.startsWith('#/');
 
+    if (isMetadataReference(ref) && schemaPath !== METADATA_SCHEMA_PATH) {
+      return misplacedMetadata({ node: resolved, reference: ref, schemaPath });
+    }
+
     if (findSharedSchemaById(ref)) {
-      return adjacentKeywordsIssue({ node: resolved, reference: ref, schemaPath })
-        ?? resolveSharedSchemaRef({ node: resolved, reference: ref, schemaPath });
+      const usage = refUsage(resolved, schemaPath);
+      return adjacentKeywordsIssue({
+        node: resolved,
+        reference: ref,
+        schemaPath,
+        keywords: unsupportedAdjacentKeywords({ node: usage, reference: ref }),
+      }) ?? resolveSharedSchemaRef({ node: resolved, reference: ref, schemaPath });
     }
 
     if (!isInternal) {
@@ -126,7 +202,27 @@ function resolveNode({
       };
     }
 
+    if (!LOCAL_REF_PATTERN.test(ref)) {
+      return {
+        ...resolved,
+        $ref: undefined,
+        unsupportedRef: { reason: ISSUE_REASONS.unsupportedRef, ref },
+        schemaPath,
+      };
+    }
+
+    const localIssue = (target) => adjacentKeywordsIssue({
+      node: resolved,
+      reference: ref,
+      schemaPath,
+      keywords: unsupportedLocalAdjacentKeywords(refUsage(resolved, schemaPath), target),
+    });
+
     if (seenRefs.has(ref)) {
+      const usageIssue = localIssue(resolveRef({ ref, rootSchema }));
+      if (usageIssue) {
+        return usageIssue;
+      }
       // Cycle: drop the ref and continue resolving the partial node we have.
       resolved = { ...resolved, $ref: undefined };
     } else {
@@ -146,12 +242,28 @@ function resolveNode({
         node: deepClone(target), rootSchema, seenRefs, schemaPath: effectivePath,
       });
       seenRefs.delete(ref);
-      if (derefTarget?.[SHARED_SCHEMA_REF]) {
-        // A `#/$defs/...` entry can point to a shared schema, so check the keywords
-        // adjacent to the local `$ref` as well.
-        const usageIssue = adjacentKeywordsIssue({
+      if (isMetadataReference(derefTarget?.[SHARED_SCHEMA_REF])) {
+        return misplacedMetadata({
           node: resolved, reference: derefTarget[SHARED_SCHEMA_REF], schemaPath,
         });
+      }
+      if (derefTarget?.[SHARED_SCHEMA_REF]) {
+        // A local `$ref` entry can point to a shared schema, so check the keywords
+        // adjacent to the local `$ref` as well.
+        const reference = derefTarget[SHARED_SCHEMA_REF];
+        const usageIssue = adjacentKeywordsIssue({
+          node: resolved,
+          reference,
+          schemaPath,
+          keywords: unsupportedAdjacentKeywords({
+            node: refUsage(resolved, schemaPath), reference,
+          }),
+        });
+        if (usageIssue) {
+          return usageIssue;
+        }
+      } else {
+        const usageIssue = localIssue(derefTarget);
         if (usageIssue) {
           return usageIssue;
         }
@@ -333,6 +445,31 @@ function inferKind(schema = {}) {
   });
 }
 
+/** R9: a property key begins with a letter and contains only letters, digits and hyphens. */
+const PROPERTY_KEY_PATTERN = /^[A-Za-z][A-Za-z0-9-]*$/;
+
+/**
+ * Reports each property key that breaks R9. It is a warning: such keys work, and documents
+ * may already store content under them.
+ * @param {object} options The properties and where they are.
+ * @param {object} options.properties The schema of each property by name.
+ * @param {string} options.pointer The pointer of the object.
+ * @param {object[]} options.issues Collects the schema issues.
+ */
+function checkPropertyKeys({ properties, pointer, issues }) {
+  Object.entries(properties).forEach(([key, propertySchema]) => {
+    if (PROPERTY_KEY_PATTERN.test(key)) { return; }
+    const details = { key };
+    issues.push({
+      reason: ISSUE_REASONS.invalidKey,
+      message: issueMessage({ reason: ISSUE_REASONS.invalidKey, details }),
+      schemaPath: propertySchema?.schemaPath ?? '/',
+      pointer: appendPointer({ pointer, segment: key }),
+      details,
+    });
+  });
+}
+
 /**
  * Compiles the properties of an object into its child nodes.
  * @param {object} options The properties and where they are.
@@ -433,6 +570,31 @@ function compileNode({
     };
   }
 
+  // R4. It is a warning: forms show the label fallback, such as the key, instead.
+  if (typeof schema?.title !== 'string' || !schema.title.trim()) {
+    const details = { label };
+    issues.push({
+      reason: ISSUE_REASONS.missingTitle,
+      message: issueMessage({ reason: ISSUE_REASONS.missingTitle, details }),
+      schemaPath,
+      pointer,
+      details,
+    });
+  }
+
+  // Vendor hint: only the defined values, and only on a string.
+  const semanticType = schema?.['x-semantic-type'];
+  if (semanticType !== undefined && !isSupportedSemanticType({ semanticType, kind })) {
+    const details = { semanticType, type: kind };
+    issues.push({
+      reason: ISSUE_REASONS.unsupportedSemanticType,
+      message: issueMessage({ reason: ISSUE_REASONS.unsupportedSemanticType, details }),
+      schemaPath,
+      pointer,
+      details,
+    });
+  }
+
   // A shared schema value's properties come from the shared schema. What the
   // shared schema requires and what the schema adds next to the `$ref` are both required.
   const sharedSchemaRef = schema?.[SHARED_SCHEMA_REF];
@@ -441,6 +603,8 @@ function compileNode({
     return {
       ...base,
       sharedSchemaName: parseSharedSchemaName(sharedSchemaRef),
+      // An open shared schema, such as the metadata schema, allows other properties.
+      ...(sharedSchema.additionalProperties !== false && { additionalProperties: true }),
       children: compileChildren({
         properties: sharedSchema.properties ?? {},
         required: [...(sharedSchema.required ?? []), ...(schema.required ?? [])],
@@ -464,6 +628,7 @@ function compileNode({
       });
     }
 
+    checkPropertyKeys({ properties: schema?.properties ?? {}, pointer, issues });
     const node = {
       ...base,
       children: compileChildren({
@@ -507,13 +672,89 @@ function compileNode({
   }
 
   // Vendor hint; `enum` and the standard `format` keyword take precedence above.
-  // An unknown hint, or one for another kind, is dropped so consumers never
-  // receive a hint they can't act on.
+  // An unknown hint, or one for another kind, is reported above and dropped so
+  // consumers never receive a hint they can't act on.
   if (isSupportedSemanticType({ semanticType: schema?.['x-semantic-type'], kind })) {
     return { ...base, semanticType: schema['x-semantic-type'] };
   }
 
   return base;
+}
+
+/**
+ * Compiles a document schema. Its `data` is the data root, so the definition and
+ * every pointer are the same as for the data schema alone. Its `metadata` compiles on
+ * its own, at `/metadata`, for validating the metadata of a document.
+ * @param {object} options The schema.
+ * @param {object} options.schema The document schema as written.
+ * @param {object} options.resolved The schema with its references resolved.
+ * @returns {object} The compiled schema, with `document: true`.
+ */
+function compileDocumentSchema({ schema, resolved }) {
+  const issues = documentShapeIssues({ schema, resolved });
+  const data = resolved.properties?.data;
+  const definition = data && typeof data === 'object'
+    ? compileNode({
+      key: 'data',
+      schema: data,
+      required: false,
+      labelFallback: data.title ?? resolved.title ?? 'Data',
+      pointer: DATA_POINTER,
+      issues,
+    })
+    : null;
+  const metadataDefinition = compileNode({
+    key: 'metadata',
+    schema: resolved.properties.metadata,
+    required: true,
+    labelFallback: 'Metadata',
+    pointer: METADATA_POINTER,
+    issues,
+  });
+  return {
+    schema: resolved,
+    definition,
+    metadataDefinition,
+    document: true,
+    editable: !hasIssueErrors(issues) && !!definition,
+    issues,
+  };
+}
+
+/**
+ * Compiles a data schema, a schema that isn't wrapped in a document schema. It
+ * compiles as before, with a `missing-document-schema` warning.
+ * @param {object} schema The schema with its references resolved.
+ * @returns {object} The compiled schema.
+ */
+function compileDataSchema(schema) {
+  const issues = [];
+  const definition = compileNode({
+    key: 'data',
+    schema,
+    required: false,
+    labelFallback: schema.title ?? 'Data',
+    pointer: DATA_POINTER,
+    issues,
+  });
+  issues.push(missingDocumentIssue());
+  return {
+    schema,
+    definition,
+    editable: !hasIssueErrors(issues),
+    issues,
+  };
+}
+
+/**
+ * Each issue with its `severity`.
+ * @param {object[]} issues The issues.
+ * @returns {object[]} The issues, each with `severity` after its `reason`.
+ */
+function withSeverities(issues) {
+  return issues.map(({ reason, ...issue }) => ({
+    reason, severity: issueSeverity(reason), ...issue,
+  }));
 }
 
 export function compileSchema(rawSchema) {
@@ -527,20 +768,11 @@ export function compileSchema(rawSchema) {
     };
   }
 
-  const issues = [];
-  const definition = compileNode({
-    key: 'data',
-    schema: resolved.schema,
-    required: false,
-    labelFallback: resolved.schema.title ?? 'Data',
-    pointer: DATA_POINTER,
-    issues,
-  });
-
+  const compiled = isDocumentSchema({ schema: rawSchema })
+    ? compileDocumentSchema({ schema: rawSchema, resolved: resolved.schema })
+    : compileDataSchema(resolved.schema);
   return {
-    schema: resolved.schema,
-    definition,
-    editable: issues.length === 0,
-    issues,
+    ...compiled,
+    issues: withSeverities([...compiled.issues, ...definitionsIssues(rawSchema)]),
   };
 }

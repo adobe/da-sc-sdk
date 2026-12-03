@@ -1,6 +1,7 @@
 # Shared schemas
 
-Shared schemas are JSON Schemas for common shapes, such as an image or a file.
+Shared schemas are JSON Schemas for common shapes, such as an image, a file or
+the metadata of a document.
 Each version is a JS module in [src/types/shared/](../src/types/shared/), and
 its `$id` is its public URL:
 
@@ -67,5 +68,10 @@ Newest version first.
 
 - **1.1.0**
 	- Removes the `pattern` from `src`
+- **1.0.0**
+	- First version
+
+### metadata
+
 - **1.0.0**
 	- First version

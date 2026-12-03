@@ -100,7 +100,7 @@ state = {
   validation:  {
     errors: { [instancePath]: { keyword, instancePath, params, message }, ... },
   },
-  schemaIssues: [{ reason, message, schemaPath, pointer, details }, ...],
+  schemaIssues: [{ reason, severity, message, schemaPath, pointer, details }, ...],
 }
 ```
 
@@ -121,7 +121,7 @@ The SDK exposes only the named exports below from `'da-sc-sdk'`. The surface is 
 | -------- | ------ | ------- |
 | `createEngine({ schema, document, onChange })` | [src/state-engine/index.js](../src/state-engine/index.js) | Stateful JSON state engine — initialized synchronously, exposes mutations and validation. Returns `{ getState, setField, addItem, insertItem, removeItem, moveItem }`. Pure state machine: no persistence, no I/O. `onChange` is NOT called at construction; initial state is read via `engine.getState()`. To swap (schema, document), create a new engine. |
 | `validateSchema({ schema })` | [src/state-engine/index.js](../src/state-engine/index.js) | Schema-only validation. Returns `{ valid, schemaIssues }`. Use to check that a schema is well-formed before binding to it. |
-| `validateData({ schema, data })` | [src/state-engine/index.js](../src/state-engine/index.js) | Data-against-schema validation. Returns `{ valid, errors, schemaIssues }`. `errors` is a pointer-keyed map of ajv-style entries. `valid` is `true` iff both `schemaIssues` and `errors` are empty. Symmetric with `validateSchema`: both validators expose `valid` + `schemaIssues`; `validateData` adds `errors`. |
+| `validateData({ schema, data })` | [src/state-engine/index.js](../src/state-engine/index.js) | Data-against-schema validation; with a document schema, `data` is the whole `{ metadata, data }` file. Returns `{ valid, errors, schemaIssues }`. `errors` is a pointer-keyed map of ajv-style entries. `valid` is `true` iff `errors` is empty and no schema issue is an error (warnings don't count). Symmetric with `validateSchema`: both validators expose `valid` + `schemaIssues`; `validateData` adds `errors`. |
 | `convertJsonToHtml({ json, model?, config? })` | [src/html/json2html.js](../src/html/json2html.js) | JSON to DA wire-format HTML. Skips empty values. With the engine's model, values of a semantic type are written in their stored form (see [schema-spec.md](./schema-spec.md#x-semantic-type)). Without a model, every value is text. A model not built from `json`, or a media source that cannot be written, is an error. Returns `{ html } \| { error }`. |
 | `convertHtmlToJson({ html })` | [src/html/html2json.js](../src/html/html2json.js) | DA wire-format HTML to JSON. Each value reads as the text of its cell. A `self://<semantic-type>#…` reference reads with the codec of that type. Returns `{ json } \| { error }`. |
 | `getSharedSchema({ name, version })` | [src/types/lookup.js](../src/types/lookup.js) | The shared schema with a name and version, such as `{ name: 'image', version: '1.0.0' }`. A server reads both from its route, so the lookup is independent of hostname and path. Returns `{ schema }`, or `{ error }`. |
@@ -234,11 +234,11 @@ The SDK applies two independent contracts to a schema:
 - **Compiler editability** — `schema/index.js` + `model.js` decide what the SDK can *render and edit*. This is an allowlist: an unsupported construct produces a `kind: 'unsupported'` node (or an `unsupportedComposition` flag on a still-editable object).
 - **Validator correctness** — `validation.js` enforces only the keywords listed in [schema-spec.md](./schema-spec.md). It walks the model; any keyword outside the allowlist is silently ignored. The contract is the documentation, not the JSON Schema spec.
 
-The schema-spec also defines **authoring rules** (property key pattern, reserved keys `metadata` / `section-metadata`) that the runtime does not police. Authors and code generators are expected to follow them; behavior on violation is undefined.
+The schema-spec also defines **authoring rules**. The runtime reports some of them as warnings, such as the property key pattern (`invalid-key`), and doesn't check others, such as `properties` on every object. Authors and code generators are expected to follow them; behavior on violation is undefined.
 
 Compiler resolution (in `schema/index.js`):
 
-- `$ref` — internal refs only (`#/...`). External or unresolved refs produce an unsupported node.
+- `$ref` — a local ref to an entry of `$defs` (`#/$defs/<name>`), or the `$id` of a shared schema the SDK holds (see [shared-schemas.md](./shared-schemas.md)). Any other ref produces an unsupported node (`external-ref`, `unresolved-ref` or `unsupported-ref`).
 - `type` must be one of `string` / `number` / `integer` / `boolean` / `object` / `array`. Anything else produces an unsupported node.
 
 When an unsupported construct is found on a node:
@@ -246,7 +246,7 @@ When an unsupported construct is found on a node:
 - **Node has direct `properties`** (composition alongside a full property map): compiled as `kind: 'object'` with an `unsupportedComposition` flag. Properties are fully editable.
 - **Otherwise**: compiled as `kind: 'unsupported'`. The stored value passes through untouched.
 
-`compileSchema` returns `{ schema, definition, editable, issues }`. `issues` lists every node the compiler could not model with structured reason codes (`unsupported-composition`, `unsupported-type`, `type-as-array`, `missing-type`, `external-ref`, `unresolved-ref`, `unsupported-adjacent-keywords`, `invalid-pattern`); `editable` is `false` iff `issues` is non-empty. `issues` is also exposed on every state snapshot as `state.schemaIssues`.
+`compileSchema` returns `{ schema, definition, editable, issues }`. For a document schema, `definition` is the compiled `data`, and it also returns `document: true` and `metadataDefinition`, the compiled `metadata` that validation checks the file's `metadata` against. `issues` lists every node the compiler could not model with structured reason codes (`unsupported-composition`, `unsupported-type`, `type-as-array`, `missing-type`, `external-ref`, `unresolved-ref`, `unsupported-ref`, `unsupported-adjacent-keywords`, `invalid-pattern`, `invalid-document-schema`, `misplaced-metadata`), each an `error`, plus five `warning`s: `missing-document-schema` for a data schema not wrapped in a document schema, `invalid-key` for a property key that breaks R9, `missing-title` for a node without a title (R4), `unsupported-semantic-type` for an `x-semantic-type` the SDK ignores, and `deprecated-definitions` for a root `definitions`, the deprecated draft-07 name of `$defs`. Every issue has its `severity`; `editable` is `false` iff an issue is an error. `issues` is also exposed on every state snapshot as `state.schemaIssues`.
 
 ---
 
@@ -287,10 +287,10 @@ Per-entry shape mirrors ajv with three deliberate deviations:
 One error per pointer by design (see the Pipeline section below): the first failing check per node wins. `instancePath` is duplicated inside each entry (matching ajv's per-entry shape) so iteration via `Object.values` yields self-describing records.
 
 `instancePath` is an RFC 6901 JSON Pointer into the form data, rooted at
-`/data` (the document shape is `{ metadata, data }`; `metadata` is not
-validated). This is why `metadata` and `section-metadata` are reserved
-property keys in [schema-spec.md](./schema-spec.md) — a schema cannot define
-a field that would collide with the runtime document shape.
+`/data` (the document shape is `{ metadata, data }`; `metadata` is validated
+only with a document schema, at pointers rooted at `/metadata`). A key named
+`metadata` inside `data` doesn't collide with it, because its pointers stay
+under `/data`.
 
 ### Error shape
 
@@ -376,7 +376,8 @@ Save applies the same rule. `convertJsonToHtml` skips every value `isDataEmpty` 
 
 ### What does not get validated
 
-- `metadata` — outside `data`.
+- `metadata` — outside `data`, unless the schema is a document schema, whose
+  root `metadata` references the `metadata` shared schema.
 - Subtrees with `kind: 'unsupported'`.
 - Form-empty optional values.
 
