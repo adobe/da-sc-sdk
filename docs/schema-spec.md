@@ -51,11 +51,8 @@ broken. A dash means the SDK doesn't check the rule.
 | R7 | A shape that repeats SHOULD be defined once in `$defs` and referenced with `$ref`. | — |
 | R8 | A `$ref` MUST point to an entry of `$defs` (`#/$defs/<name>`) or be the `$id` of a shared schema (see [Shared schemas](#shared-schemas)). | `external-ref`, `unresolved-ref`, `unsupported-ref` |
 | R9 | A property key SHOULD start with a letter (`a–z`, `A–Z`) and contain only letters, digits (`0–9`) and hyphens (`-`). | `invalid-key` (warning) |
+| R10 | Withdrawn. It reserved the property keys `metadata` and `section-metadata`, which are now allowed (see [Property key rules](#property-key-rules)). | — |
 | R11 | The schema MUST be a [document schema](#2-document-schema), and its `data` MUST be `type: "object"` or `type: "array"`. | `missing-document-schema` (warning for now), `invalid-document-schema` |
-
-There is no R10. It reserved the property keys `metadata` and
-`section-metadata`, which are now allowed (see
-[Property key rules](#property-key-rules)).
 
 ---
 
