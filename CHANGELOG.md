@@ -1,3 +1,10 @@
+# [0.9.0](https://github.com/adobe/da-sc-sdk/compare/v0.8.0...v0.9.0) (2026-12-03)
+
+
+### Features
+
+* add document schemas with a shared metadata schema ([#28](https://github.com/adobe/da-sc-sdk/issues/28)) ([dd69e31](https://github.com/adobe/da-sc-sdk/commit/dd69e3180df07608e7a7e6418d406fc74da9fddc))
+
 # [0.8.0](https://github.com/adobe/da-sc-sdk/compare/v0.7.0...v0.8.0) (2026-12-02)
 
 
