@@ -253,7 +253,9 @@ describe('toDocumentSchema', () => {
     const wrapped = toDocumentSchema({ schema: page });
     expect(wrapped.properties.data).to.deep.equal({ title: 'Page', $ref: '#/definitions/content' });
     expect(wrapped.definitions).to.deep.equal(page.definitions);
-    expect(validateSchema({ schema: wrapped })).to.deep.equal({ valid: true, schemaIssues: [] });
+    const { valid, schemaIssues } = validateSchema({ schema: wrapped });
+    expect(valid).to.equal(true);
+    expect(schemaIssues.map((issue) => issue.reason)).to.deep.equal(['deprecated-definitions']);
   });
 
   it('returns null for a schema it cannot use', () => {

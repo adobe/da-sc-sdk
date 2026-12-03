@@ -412,9 +412,11 @@ Issues populate `compileSchema(...).issues` and drive both:
                //   'unsupported-adjacent-keywords' | 'unsupported-semantic-type' |
                //   'invalid-pattern' | 'invalid-document-schema' |
                //   'misplaced-metadata' | 'missing-document-schema' |
-               //   'invalid-key' | 'missing-title' — branch on this
+               //   'invalid-key' | 'missing-title' | 'deprecated-definitions'
+               //   — branch on this
   severity,    // 'error', or 'warning' for 'missing-document-schema',
-               //   'invalid-key', 'missing-title' and 'unsupported-semantic-type'
+               //   'invalid-key', 'missing-title', 'unsupported-semantic-type'
+               //   and 'deprecated-definitions'
   message,     // human-readable summary, derived from reason/details
   schemaPath,  // '/properties/weird' — where to fix it in the *schema* ($refs
                //   re-rooted at their $def); '/' at the root

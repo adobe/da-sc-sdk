@@ -38,7 +38,7 @@ const DATA_TYPES = ['object', 'array'];
 
 /**
  * Root keywords of a data schema that stay at the root of its document schema.
- * `definitions` is the draft-07 `$defs` of older schemas.
+ * `definitions` is the deprecated draft-07 `$defs` of older schemas.
  */
 export const ROOT_KEYWORDS = ['$schema', '$id', '$defs', 'definitions'];
 

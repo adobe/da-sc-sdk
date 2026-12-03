@@ -173,11 +173,15 @@ describe('validateSchema', () => {
     });
 
     it('rejects a $ref that does not point to an entry of $defs', () => {
-      expect(errors(withRef({ $ref: '#/$defs/Person/properties/name' }))).to.deep.equal([{
-        reason: 'unsupported-ref',
-        pointer: '/data/lead',
-        details: { ref: '#/$defs/Person/properties/name' },
-      }]);
+      // Each target exists, so only the form of the pointer is wrong.
+      const withPointer = (ref) => ({ ...withRef({ $ref: ref }), components: withRef({}).$defs });
+      ['#/$defs/Person/properties/name', '#/properties/lead', '#/components/Person'].forEach((ref) => {
+        expect(errors(withPointer(ref))).to.deep.equal([{
+          reason: 'unsupported-ref',
+          pointer: '/data/lead',
+          details: { ref },
+        }]);
+      });
     });
 
     it('accepts an older schema whose root references one of its $defs', () => {
@@ -197,13 +201,19 @@ describe('validateSchema', () => {
       }]);
     });
 
-    it('resolves the draft-07 definitions of older schemas', () => {
-      expect(errors({
-        type: 'object',
-        title: 'Team',
-        definitions: withRef({}).$defs,
-        properties: { lead: { $ref: '#/definitions/Person' } },
-      })).to.deep.equal([]);
+    it('resolves the deprecated draft-07 definitions of older schemas, with a warning', () => {
+      const result = validateSchema({
+        schema: {
+          type: 'object',
+          title: 'Team',
+          definitions: withRef({}).$defs,
+          properties: { lead: { $ref: '#/definitions/Person' } },
+        },
+      });
+      expect(result.valid).to.equal(true);
+      expect(result.schemaIssues.filter(({ reason }) => reason === 'deprecated-definitions')
+        .map(({ severity, schemaPath, pointer }) => ({ severity, schemaPath, pointer })))
+        .to.deep.equal([{ severity: 'warning', schemaPath: '/definitions', pointer: '' }]);
     });
   });
 

@@ -16,16 +16,19 @@ The key words MUST, MUST NOT, SHOULD and MAY are to be read as described in
 The SDK reports the rules it can check as schema issues (`schemaIssues`):
 
 - A broken SHOULD rule is a `warning`. The schema stays valid and editable.
-- A broken MUST rule is an `error`, with two exceptions that are `warning`s so
-  that older schemas keep working. Still treat both as MUST rules:
+- A broken MUST rule is an `error`, with three exceptions that are `warning`s so
+  that older schemas keep working. Still treat them as MUST rules:
   - a schema that isn't a document schema (R11, see
     [Data schemas](#data-schemas));
   - an `x-semantic-type` on a non-string or with an unknown value (see
-    [§4](#4-supported-annotations)), which is ignored.
+    [§4](#4-supported-annotations)), which is ignored;
+  - `definitions` instead of `$defs` (R8, see
+    [§6](#6-supported-structural-keywords)).
 
 The only warnings are `missing-title`, `invalid-key`,
-`missing-document-schema` and `unsupported-semantic-type`. Every other issue
-named in this specification is an error.
+`missing-document-schema`, `unsupported-semantic-type` and
+`deprecated-definitions`. Every other issue named in this specification is an
+error.
 
 An error makes the schema invalid: `validateSchema` returns `valid: false`, and
 no document validates against it. Fix every error. Don't rely on what the SDK
@@ -49,7 +52,7 @@ broken. A dash means the SDK doesn't check the rule.
 | R5 | Every `object` node MUST list its fields in `properties`. | — |
 | R6 | Every `array` node MUST define its item schema in `items`, as one schema object, not an array. | — |
 | R7 | A shape that repeats SHOULD be defined once in `$defs` and referenced with `$ref`. | — |
-| R8 | A `$ref` MUST point to an entry of `$defs` (`#/$defs/<name>`) or be the `$id` of a shared schema (see [Shared schemas](#shared-schemas)). | `external-ref`, `unresolved-ref`, `unsupported-ref` |
+| R8 | A `$ref` MUST point to an entry of `$defs` (`#/$defs/<name>`) or be the `$id` of a shared schema (see [Shared schemas](#shared-schemas)). | `external-ref`, `unresolved-ref`, `unsupported-ref`, `deprecated-definitions` (warning) |
 | R9 | A property key SHOULD start with a letter (`a–z`, `A–Z`) and contain only letters, digits (`0–9`) and hyphens (`-`). | `invalid-key` (warning) |
 | R10 | Withdrawn. It reserved the property keys `metadata` and `section-metadata`, which are now allowed (see [Property key rules](#property-key-rules)). | — |
 | R11 | The schema MUST be a [document schema](#2-document-schema), and its `data` MUST be `type: "object"` or `type: "array"`. | `missing-document-schema` (warning for now), `invalid-document-schema` |
@@ -532,6 +535,11 @@ In a document schema, `$defs` is on the root, next to `properties.data`, as in �
 A local `$ref` MUST point to an entry of `$defs`, such as `#/$defs/Contact`.
 A pointer into another part of the schema, such as `#/properties/owner` or
 `#/$defs/Contact/properties/name`, is an `unsupported-ref` error.
+
+`definitions` is the deprecated draft-07 name of `$defs`. Don't use it. In
+older schemas, a `#/definitions/<name>` reference still resolves, and the
+schema gets a `deprecated-definitions` warning at `/definitions`. To fix it,
+rename `definitions` to `$defs`, and change each reference to `#/$defs/<name>`.
 
 Next to a local `$ref`, only `title`, `description`, `readOnly` and `default`
 may be set; each replaces the target's keyword. A `type` that is the same as

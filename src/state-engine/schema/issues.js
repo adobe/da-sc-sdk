@@ -22,6 +22,7 @@ export const ISSUE_REASONS = Object.freeze({
   externalRef: 'external-ref',
   unresolvedRef: 'unresolved-ref',
   unsupportedRef: 'unsupported-ref',
+  deprecatedDefinitions: 'deprecated-definitions',
   unsupportedAdjacentKeywords: 'unsupported-adjacent-keywords',
   invalidPattern: 'invalid-pattern',
   unsupportedSemanticType: 'unsupported-semantic-type',
@@ -47,6 +48,7 @@ const WARNING_REASONS = new Set([
   ISSUE_REASONS.invalidKey,
   ISSUE_REASONS.missingTitle,
   ISSUE_REASONS.unsupportedSemanticType,
+  ISSUE_REASONS.deprecatedDefinitions,
 ]);
 
 /**
@@ -181,6 +183,7 @@ const ISSUE_MESSAGES = new Map([
   [ISSUE_REASONS.externalRef, externalRefMessage],
   [ISSUE_REASONS.unresolvedRef, (details) => `Reference "${details?.ref ?? ''}" could not be resolved.`],
   [ISSUE_REASONS.unsupportedRef, (details) => `Reference "${details?.ref ?? ''}" must point to an entry of $defs, such as "#/$defs/Name".`],
+  [ISSUE_REASONS.deprecatedDefinitions, () => '"definitions" is deprecated. Rename it to "$defs", and change each "#/definitions/…" reference to "#/$defs/…".'],
   [ISSUE_REASONS.unsupportedAdjacentKeywords, adjacentKeywordsMessage],
   [ISSUE_REASONS.invalidPattern, () => 'The pattern is not a valid regular expression.'],
   [ISSUE_REASONS.unsupportedSemanticType, semanticTypeMessage],

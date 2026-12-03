@@ -27,10 +27,29 @@ import {
 } from './shared.js';
 
 /**
- * A local `$ref` points to an entry of `$defs`. Older schemas use the draft-07
- * `definitions` instead, which still resolves.
+ * A local `$ref` points to an entry of `$defs`. Older schemas use the deprecated draft-07
+ * `definitions` instead, which still resolves, with a `deprecated-definitions` warning.
+ * No other pointer resolves.
  */
 const LOCAL_REF_PATTERN = /^#\/(\$defs|definitions)\/[^/]+$/;
+
+/**
+ * The `deprecated-definitions` warning of a schema with a root `definitions`, the draft-07
+ * name of `$defs`. It is a warning: its `#/definitions/…` references still resolve.
+ * @param {object} schema The schema as written.
+ * @returns {object[]} The warning, or no issue.
+ */
+function definitionsIssues(schema) {
+  if (schema.definitions === undefined) { return []; }
+  const reason = ISSUE_REASONS.deprecatedDefinitions;
+  return [{
+    reason,
+    message: issueMessage({ reason, details: null }),
+    schemaPath: '/definitions',
+    pointer: '',
+    details: null,
+  }];
+}
 
 /**
  * The keywords of a `$ref` node that count as adjacent to the `$ref`. At the root
@@ -752,5 +771,8 @@ export function compileSchema(rawSchema) {
   const compiled = isDocumentSchema({ schema: rawSchema })
     ? compileDocumentSchema({ schema: rawSchema, resolved: resolved.schema })
     : compileDataSchema(resolved.schema);
-  return { ...compiled, issues: withSeverities(compiled.issues) };
+  return {
+    ...compiled,
+    issues: withSeverities([...compiled.issues, ...definitionsIssues(rawSchema)]),
+  };
 }
