@@ -70,3 +70,8 @@ Newest version first.
 	- Removes the `pattern` from `src`
 - **1.0.0**
 	- First version
+
+### metadata
+
+- **1.0.0**
+	- First version

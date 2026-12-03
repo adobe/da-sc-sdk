@@ -35,12 +35,31 @@ them, keyword by keyword, with a worked example of every combination.
 ```
 
 - `keyword` — the JSON Schema keyword that failed.
-- `instancePath` — RFC 6901 pointer into the data, rooted at `/data`.
+- `instancePath` — RFC 6901 pointer into the file, rooted at `/data`, or at `/metadata` for the metadata of a document schema.
 - `params` — keyword-specific detail (`limit`, `pattern`, `allowedValues`, `missingProperty`, `additionalProperty`, `type`).
 - `message` — a complete, capitalized, period-terminated sentence, meant to be shown directly.
 
 **One error per pointer** — the first failing check on a node wins. UI consumers
 do `errors[pointer]?.message`; agents iterate `Object.values(errors)`.
+
+### Metadata
+
+With a [document schema](schema-spec.md#2-document-schema), `metadata` is
+validated against the [metadata shared schema](schema-spec.md#metadata), and its
+errors come first, as in the file. The metadata schema is open, so `metadata`
+may hold properties it doesn't list.
+
+| `metadata` | Error |
+| ---------- | ----- |
+| `{ "schemaName": "book" }` | none |
+| `{ "schemaName": "book", "author": "Ada" }` | none |
+| missing | `/metadata` · `required` · `This field is required.` |
+| `"book"` | `/metadata` · `type` · `Must be an object.` |
+| `{}` | `/metadata/schemaName` · `required` · `This field is required.` |
+| `{ "schemaName": "book", "title": 3 }` | `/metadata/title` · `type` · `Must be a string.` |
+
+Passing only the content, such as `{ "name": "Ada" }`, reports both `/metadata`
+and `/data` as required.
 
 ---
 
@@ -455,3 +474,4 @@ validity against a full JSON Schema validator for that keyword.
 | type (integer) | `Must be an integer.` |
 | type (boolean) | `Must be a boolean.` |
 | type (array) | `Must be an array.` |
+| type (object, `metadata` only) | `Must be an object.` |

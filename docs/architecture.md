@@ -238,7 +238,7 @@ The schema-spec also defines **authoring rules**. The runtime reports some of th
 
 Compiler resolution (in `schema/index.js`):
 
-- `$ref` — internal refs only (`#/...`). External or unresolved refs produce an unsupported node.
+- `$ref` — a local ref to an entry of `$defs` (`#/$defs/<name>`), or the `$id` of a shared schema the SDK holds (see [shared-schemas.md](./shared-schemas.md)). Any other ref produces an unsupported node (`external-ref`, `unresolved-ref` or `unsupported-ref`).
 - `type` must be one of `string` / `number` / `integer` / `boolean` / `object` / `array`. Anything else produces an unsupported node.
 
 When an unsupported construct is found on a node:
@@ -246,7 +246,7 @@ When an unsupported construct is found on a node:
 - **Node has direct `properties`** (composition alongside a full property map): compiled as `kind: 'object'` with an `unsupportedComposition` flag. Properties are fully editable.
 - **Otherwise**: compiled as `kind: 'unsupported'`. The stored value passes through untouched.
 
-`compileSchema` returns `{ schema, definition, editable, issues }`. `issues` lists every node the compiler could not model with structured reason codes (`unsupported-composition`, `unsupported-type`, `type-as-array`, `missing-type`, `external-ref`, `unresolved-ref`, `unsupported-ref`, `unsupported-adjacent-keywords`, `invalid-pattern`, `invalid-document-schema`, `misplaced-metadata`), each an `error`, plus four `warning`s: `missing-document-schema` for a data schema not wrapped in a document schema, `invalid-key` for a property key that breaks R9, `missing-title` for a node without a title (R4), and `unsupported-semantic-type` for an `x-semantic-type` the SDK ignores. Every issue has its `severity`; `editable` is `false` iff an issue is an error. `issues` is also exposed on every state snapshot as `state.schemaIssues`.
+`compileSchema` returns `{ schema, definition, editable, issues }`. For a document schema, `definition` is the compiled `data`, and it also returns `document: true` and `metadataDefinition`, the compiled `metadata` that validation checks the file's `metadata` against. `issues` lists every node the compiler could not model with structured reason codes (`unsupported-composition`, `unsupported-type`, `type-as-array`, `missing-type`, `external-ref`, `unresolved-ref`, `unsupported-ref`, `unsupported-adjacent-keywords`, `invalid-pattern`, `invalid-document-schema`, `misplaced-metadata`), each an `error`, plus four `warning`s: `missing-document-schema` for a data schema not wrapped in a document schema, `invalid-key` for a property key that breaks R9, `missing-title` for a node without a title (R4), and `unsupported-semantic-type` for an `x-semantic-type` the SDK ignores. Every issue has its `severity`; `editable` is `false` iff an issue is an error. `issues` is also exposed on every state snapshot as `state.schemaIssues`.
 
 ---
 
