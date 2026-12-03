@@ -15,6 +15,7 @@
 
 // The pointer of a document's data, the root of the model.
 export const DATA_POINTER = '/data';
+export const METADATA_POINTER = '/metadata';
 
 export function escapeSegment(segment) {
   return String(segment).replace(/~/g, '~0').replace(/\//g, '~1');

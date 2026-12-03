@@ -15,6 +15,9 @@ import { compileSchema } from '../../src/state-engine/schema/index.js';
 import file from '../../src/types/shared/file/1.1.0.js';
 import image from '../../src/types/shared/image/1.1.0.js';
 
+/** The errors among the issues, without the warning every data schema has. */
+const errorsOf = (issues) => issues.filter(({ severity }) => severity === 'error');
+
 describe('compileSchema', () => {
   describe('basic types', () => {
     it('compiles a simple object schema', () => {
@@ -103,7 +106,7 @@ describe('compileSchema', () => {
         properties: { hero: { $ref: image.$id, title: 'Hero' } },
       });
       const hero = definition.children[0];
-      expect(issues).to.deep.equal([]);
+      expect(errorsOf(issues)).to.deep.equal([]);
       expect(hero).to.include({
         kind: 'object', sharedSchemaName: 'image', label: 'Hero', required: true,
       });
@@ -122,7 +125,7 @@ describe('compileSchema', () => {
         properties: { datasheet: { $ref: file.$id, title: 'Datasheet' } },
       });
       const datasheet = definition.children[0];
-      expect(issues).to.deep.equal([]);
+      expect(errorsOf(issues)).to.deep.equal([]);
       expect(datasheet).to.include({
         kind: 'object', sharedSchemaName: 'file', label: 'Datasheet',
       });
@@ -134,7 +137,7 @@ describe('compileSchema', () => {
         type: 'object',
         properties: { hero: { $ref: image.$id, required: ['alt'] } },
       });
-      expect(issues).to.deep.equal([]);
+      expect(errorsOf(issues)).to.deep.equal([]);
       expect(definition.children[0].children.map(({ key, required }) => ({ key, required })))
         .to.deep.equal([
           { key: 'src', required: true },
@@ -155,7 +158,7 @@ describe('compileSchema', () => {
           gallery: { type: 'array', items: { $ref: image.$id, required: ['alt'] } },
         },
       });
-      expect(issues).to.deep.equal([]);
+      expect(errorsOf(issues)).to.deep.equal([]);
       const altRequired = (node) => node.children.find((child) => child.key === 'alt').required;
       const [logo, photo, gallery] = definition.children;
       expect(altRequired(logo)).to.equal(true);
@@ -173,18 +176,30 @@ describe('compileSchema', () => {
             description: 'The main image',
             readOnly: true,
             default: null,
-            $comment: 'note',
-            examples: [],
-            'x-hint': 1,
           },
         },
       });
       const hero = definition.children[0];
-      expect(issues).to.deep.equal([]);
+      expect(errorsOf(issues)).to.deep.equal([]);
       expect(hero).to.include({
         kind: 'object', sharedSchemaName: 'image', label: 'Hero', description: 'The main image', readonly: true,
       });
       expect(hero.children.map((child) => child.key)).to.deep.equal(['src', 'alt']);
+    });
+
+    it('rejects comments and vendor keywords next to a shared schema $ref', () => {
+      const { issues } = compileSchema({
+        type: 'object',
+        properties: {
+          hero: {
+            $ref: image.$id, title: 'Hero', $comment: 'note', examples: [], 'x-hint': 1,
+          },
+        },
+      });
+      const found = errorsOf(issues).map(({ reason, details }) => [reason, details.keywords]);
+      expect(found).to.deep.equal([
+        ['unsupported-adjacent-keywords', ['$comment', 'examples', 'x-hint']],
+      ]);
     });
 
     it('reports keywords next to an image reference that would change the image', () => {
@@ -199,8 +214,9 @@ describe('compileSchema', () => {
           },
         },
       });
-      expect(issues).to.deep.equal([{
+      expect(errorsOf(issues)).to.deep.equal([{
         reason: 'unsupported-adjacent-keywords',
+        severity: 'error',
         message: 'Only these keywords can be adjacent to the image $ref (title, description, readOnly, default, type: "object", required: ["src","alt"]). Remove "type", "properties".',
         schemaPath: '/properties/hero',
         pointer: '/data/hero',
@@ -214,7 +230,7 @@ describe('compileSchema', () => {
         type: 'object',
         properties: { hero: { $ref: image.$id, title: 'Hero', type: 'object' } },
       });
-      expect(issues).to.deep.equal([]);
+      expect(errorsOf(issues)).to.deep.equal([]);
       expect(definition.children[0]).to.include({ kind: 'object', sharedSchemaName: 'image' });
     });
 
@@ -224,7 +240,8 @@ describe('compileSchema', () => {
           type: 'object',
           properties: { hero: { $ref: image.$id, required } },
         });
-        expect(issues.map((issue) => [issue.reason, issue.details.keywords])).to.deep.equal([
+        const found = errorsOf(issues).map((issue) => [issue.reason, issue.details.keywords]);
+        expect(found).to.deep.equal([
           ['unsupported-adjacent-keywords', ['required']],
         ]);
       });
@@ -236,7 +253,7 @@ describe('compileSchema', () => {
           type: 'object',
           properties: { hero: { $ref: image.$id, title: 'Hero', required } },
         });
-        expect(issues).to.deep.equal([]);
+        expect(errorsOf(issues)).to.deep.equal([]);
       });
     });
 
@@ -245,8 +262,9 @@ describe('compileSchema', () => {
         type: 'object',
         properties: { datasheet: { $ref: file.$id, required: ['alt'], type: 'array' } },
       });
-      expect(issues).to.deep.equal([{
+      expect(errorsOf(issues)).to.deep.equal([{
         reason: 'unsupported-adjacent-keywords',
+        severity: 'error',
         message: 'Only these keywords can be adjacent to the file $ref (title, description, readOnly, default, type: "object", required: ["src"]). Remove "required", "type".',
         schemaPath: '/properties/datasheet',
         pointer: '/data/datasheet',
@@ -263,7 +281,7 @@ describe('compileSchema', () => {
           gallery: { type: 'array', items: { $ref: image.$id, additionalProperties: true } },
         },
       });
-      expect(issues.map(({ reason, schemaPath, pointer, details }) => ({
+      expect(errorsOf(issues).map(({ reason, schemaPath, pointer, details }) => ({
         reason, schemaPath, pointer, keywords: details.keywords,
       }))).to.deep.equal([
         {
@@ -281,7 +299,7 @@ describe('compileSchema', () => {
           type: 'object',
           properties: { card: { type: 'object', sharedSchemaRef, properties: { title: { type: 'string' } } } },
         });
-        expect(issues, sharedSchemaRef).to.deep.equal([]);
+        expect(errorsOf(issues), sharedSchemaRef).to.deep.equal([]);
         expect(definition.children[0], sharedSchemaRef).to.not.have.property('sharedSchemaName');
         expect(definition.children[0].children.map((child) => child.key)).to.deep.equal(['title']);
       });
@@ -293,7 +311,7 @@ describe('compileSchema', () => {
         $defs: { Datasheet: { $ref: file.$id, title: 'Datasheet' } },
         properties: { sheet: { $ref: '#/$defs/Datasheet', title: 'Sheet', required: ['alt'] } },
       });
-      const summary = issues.map(({ reason, schemaPath, details }) => ({
+      const summary = errorsOf(issues).map(({ reason, schemaPath, details }) => ({
         reason, schemaPath, details,
       }));
       expect(summary).to.deep.equal([{
@@ -317,7 +335,7 @@ describe('compileSchema', () => {
         $defs: { Logo: { $ref: image.$id, title: 'Logo' } },
         properties: { logo: { $ref: '#/$defs/Logo' } },
       });
-      expect(issues).to.deep.equal([]);
+      expect(errorsOf(issues)).to.deep.equal([]);
       expect(definition.children[0]).to.include({ sharedSchemaName: 'image', label: 'Logo' });
     });
 
@@ -341,8 +359,8 @@ describe('compileSchema', () => {
         type: 'object',
         properties: { hero: { $ref: 'https://example.com/schemas/image.json' } },
       });
-      expect(issues.map((issue) => issue.reason)).to.deep.equal(['external-ref']);
-      expect(issues[0].message).to.include(image.$id).and.include(file.$id);
+      expect(errorsOf(issues).map((issue) => issue.reason)).to.deep.equal(['external-ref']);
+      expect(errorsOf(issues)[0].message).to.include(image.$id).and.include(file.$id);
     });
 
     it('asks to update the SDK for a shared schema version it does not have', () => {
@@ -351,10 +369,19 @@ describe('compileSchema', () => {
         type: 'object',
         properties: { hero: { $ref: reference } },
       });
-      expect(issues.map(({ reason, message }) => ({ reason, message }))).to.deep.equal([{
+      expect(errorsOf(issues).map(({ reason, message }) => ({ reason, message }))).to.deep.equal([{
         reason: 'external-ref',
         message: `Shared schema "${reference}" is not in this version of the SDK. Update @adobe/da-sc-sdk to use it.`,
       }]);
+    });
+
+    it('does not list the metadata schema among the shared schemas a field can reference', () => {
+      const { issues } = compileSchema({
+        type: 'object',
+        properties: { hero: { $ref: 'https://example.com/hero.json' } },
+      });
+      expect(errorsOf(issues)[0].message).to.include(image.$id);
+      expect(errorsOf(issues)[0].message).not.to.include('/shared/metadata/');
     });
 
     it('does not ask to update the SDK for a shared schema name it does not know', () => {
@@ -363,8 +390,8 @@ describe('compileSchema', () => {
         type: 'object',
         properties: { hero: { $ref: reference } },
       });
-      expect(issues.map(({ reason }) => reason)).to.deep.equal(['external-ref']);
-      expect(issues[0].message).to.match(/^External reference ".+" is not supported\./);
+      expect(errorsOf(issues).map(({ reason }) => reason)).to.deep.equal(['external-ref']);
+      expect(errorsOf(issues)[0].message).to.match(/^External reference ".+" is not supported\./);
     });
 
     it('lets enum win over x-semantic-type', () => {

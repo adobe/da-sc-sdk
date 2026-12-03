@@ -50,7 +50,8 @@
 
 import { isDataEmpty } from '../shared/empty.js';
 import { isJsonObject } from '../shared/object.js';
-import { DATA_POINTER, appendPointer } from '../shared/pointer.js';
+import { DATA_POINTER, METADATA_POINTER, appendPointer } from '../shared/pointer.js';
+import { buildTree } from './model.js';
 
 // First error per pointer wins. Helper makes that rule explicit at every
 // call site instead of buried in the walk.
@@ -304,13 +305,14 @@ function emitRequiredForChildren({ node, errors }) {
 /**
  * Reports each property of a shared schema value that its shared schema
  * doesn't have, at the pointer of that property. Shared schemas allow no
- * other properties. An empty property is absent, as saving removes it.
+ * other properties, except an open one such as the metadata schema. An empty
+ * property is absent, as saving removes it.
  * @param {object} options The node and the errors to add to.
  * @param {object} options.node A model node.
  * @param {object} options.errors The errors by pointer.
  */
 function emitAdditionalProperties({ node, errors }) {
-  if (!isSharedSchemaValue(node) || !isJsonObject(node.value)) {
+  if (!isSharedSchemaValue(node) || node.additionalProperties || !isJsonObject(node.value)) {
     return;
   }
   const keys = new Set(node.children.map((child) => child.key));
@@ -401,4 +403,33 @@ export function validateDocument({ document, model }) {
   traverse(root, errors);
 
   return { errors };
+}
+
+/**
+ * Validates the metadata of a document against the compiled metadata schema.
+ * @param {object} options The metadata and its definition.
+ * @param {object} options.definition The compiled metadata definition.
+ * @param {unknown} options.metadata The metadata of the document.
+ * @returns {object} The errors by pointer, under `/metadata`.
+ */
+export function validateMetadata({ definition, metadata }) {
+  const errors = {};
+  if (metadata === undefined) {
+    pushError(errors, METADATA_POINTER, {
+      keyword: 'required',
+      params: { missingProperty: 'metadata' },
+      message: 'This field is required.',
+    });
+    return errors;
+  }
+  if (!isJsonObject(metadata)) {
+    pushError(errors, METADATA_POINTER, {
+      keyword: 'type',
+      params: { type: 'object' },
+      message: 'Must be an object.',
+    });
+    return errors;
+  }
+  traverse(buildTree({ definition, pointer: METADATA_POINTER, value: metadata }), errors);
+  return errors;
 }

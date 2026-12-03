@@ -14,8 +14,10 @@ import { expect } from '@esm-bundle/chai';
 import { validateSchema } from '../../src/state-engine/index.js';
 import image from '../../src/types/shared/image/1.0.0.js';
 
+const errorsOf = ({ schemaIssues }) => schemaIssues.filter(({ severity }) => severity === 'error');
+
 describe('validateSchema', () => {
-  it('returns valid=true with no issues for a well-formed schema', () => {
+  it('returns valid=true with only the missing-document-schema warning for a well-formed data schema', () => {
     const result = validateSchema({
       schema: {
         type: 'object',
@@ -26,7 +28,14 @@ describe('validateSchema', () => {
       },
     });
     expect(result.valid).to.equal(true);
-    expect(result.schemaIssues).to.deep.equal([]);
+    expect(result.schemaIssues).to.deep.equal([{
+      reason: 'missing-document-schema',
+      severity: 'warning',
+      message: 'The schema has no "metadata" and "data" at its root. Wrap it in a document schema with toDocumentSchema.',
+      schemaPath: '/',
+      pointer: '',
+      details: null,
+    }]);
   });
 
   it('returns valid=false with issues for a schema using composition keywords', () => {
@@ -70,12 +79,13 @@ describe('validateSchema', () => {
     const result = validateSchema({
       schema: {
         type: 'object',
+        title: 'Project',
         required: ['name'],
         properties: { name: { type: 'string', title: 'Name' } },
       },
     });
     expect(result.valid).to.equal(true);
-    expect(result.schemaIssues).to.deep.equal([]);
+    expect(result.schemaIssues.map(({ reason }) => reason)).to.deep.equal(['missing-document-schema']);
     // No `errors` field in the return shape at all.
     expect(result.errors).to.equal(undefined);
   });
@@ -98,10 +108,11 @@ describe('validateSchema', () => {
   describe('shared schemas', () => {
     const withField = (field) => ({
       type: 'object',
+      title: 'Brand',
       $defs: { Logo: field },
       properties: {
         logo: { $ref: '#/$defs/Logo' },
-        gallery: { type: 'array', items: { $ref: '#/$defs/Logo' } },
+        gallery: { type: 'array', title: 'Gallery', items: { $ref: '#/$defs/Logo' } },
       },
     });
 
@@ -109,7 +120,8 @@ describe('validateSchema', () => {
       const result = validateSchema({
         schema: withField({ $ref: image.$id, title: 'Logo' }),
       });
-      expect(result).to.deep.equal({ valid: true, schemaIssues: [] });
+      expect(result.valid).to.equal(true);
+      expect(result.schemaIssues.map(({ severity }) => severity)).to.deep.equal(['warning']);
     });
 
     it('rejects an external reference that is not a shared schema', () => {
@@ -117,12 +129,173 @@ describe('validateSchema', () => {
         schema: withField({ $ref: 'https://example.com/asset.json' }),
       });
       expect(result.valid).to.equal(false);
-      const issues = result.schemaIssues.map(({ reason, pointer }) => ({ reason, pointer }));
+      const issues = errorsOf(result).map(({ reason, pointer }) => ({ reason, pointer }));
       expect(issues).to.deep.equal([
         { reason: 'external-ref', pointer: '/data/logo' },
         { reason: 'external-ref', pointer: '/data/gallery/0' },
       ]);
     });
+  });
+
+  describe('local references', () => {
+    const withRef = (usage, defs = { Person: { type: 'object', title: 'Person', properties: { name: { type: 'string', title: 'Name' } } } }) => ({
+      type: 'object',
+      title: 'Team',
+      $defs: defs,
+      properties: { lead: usage },
+    });
+    const errors = (schema) => errorsOf(validateSchema({ schema }))
+      .map(({ reason, pointer, details }) => ({ reason, pointer, details }));
+
+    it('accepts annotations next to a local $ref', () => {
+      expect(errors(withRef({
+        $ref: '#/$defs/Person', title: 'Lead', description: 'Team lead', readOnly: true, default: null,
+      }))).to.deep.equal([]);
+    });
+
+    it('rejects other keywords next to a local $ref', () => {
+      expect(errors(withRef({
+        $ref: '#/$defs/Person', title: 'Lead', required: ['name'], minimum: 1, $comment: 'note',
+      }))).to.deep.equal([{
+        reason: 'unsupported-adjacent-keywords',
+        pointer: '/data/lead',
+        details: { ref: '#/$defs/Person', keywords: ['required', 'minimum', '$comment'] },
+      }]);
+    });
+
+    it('accepts a type next to a local $ref only when it matches the target', () => {
+      expect(errors(withRef({ $ref: '#/$defs/Person', type: 'object' }))).to.deep.equal([]);
+      expect(errors(withRef({ $ref: '#/$defs/Person', type: 'string' }))).to.deep.equal([{
+        reason: 'unsupported-adjacent-keywords',
+        pointer: '/data/lead',
+        details: { ref: '#/$defs/Person', keywords: ['type'] },
+      }]);
+    });
+
+    it('rejects a $ref that does not point to an entry of $defs', () => {
+      expect(errors(withRef({ $ref: '#/$defs/Person/properties/name' }))).to.deep.equal([{
+        reason: 'unsupported-ref',
+        pointer: '/data/lead',
+        details: { ref: '#/$defs/Person/properties/name' },
+      }]);
+    });
+
+    it('accepts an older schema whose root references one of its $defs', () => {
+      const schema = {
+        $schema: 'https://json-schema.org/draft/2020-12/schema',
+        $id: 'https://example.com/faq.json',
+        title: 'FAQ',
+        type: 'object',
+        $ref: '#/$defs/Faq',
+        $defs: { Faq: { type: 'object', title: 'FAQ', properties: { q: { type: 'string', title: 'Q' } } } },
+      };
+      expect(errors(schema)).to.deep.equal([]);
+      expect(errors({ ...schema, required: ['q'] })).to.deep.equal([{
+        reason: 'unsupported-adjacent-keywords',
+        pointer: '/data',
+        details: { ref: '#/$defs/Faq', keywords: ['required'] },
+      }]);
+    });
+
+    it('resolves the draft-07 definitions of older schemas', () => {
+      expect(errors({
+        type: 'object',
+        title: 'Team',
+        definitions: withRef({}).$defs,
+        properties: { lead: { $ref: '#/definitions/Person' } },
+      })).to.deep.equal([]);
+    });
+  });
+
+  it('warns about x-semantic-type on a non-string or with an unknown value, and stays valid', () => {
+    const result = validateSchema({
+      schema: {
+        type: 'object',
+        title: 'Post',
+        properties: {
+          count: { type: 'integer', title: 'Count', 'x-semantic-type': 'long-text' },
+          body: { type: 'string', title: 'Body', 'x-semantic-type': 'markdown' },
+          intro: { type: 'string', title: 'Intro', 'x-semantic-type': 'rich-text' },
+        },
+      },
+    });
+    expect(result.valid).to.equal(true);
+    const hints = result.schemaIssues.filter(({ reason }) => reason === 'unsupported-semantic-type');
+    expect(hints.map(({ severity, pointer, details }) => ({ severity, pointer, details })))
+      .to.deep.equal([
+        { severity: 'warning', pointer: '/data/count', details: { semanticType: 'long-text', type: 'integer' } },
+        { severity: 'warning', pointer: '/data/body', details: { semanticType: 'markdown', type: 'string' } },
+      ]);
+  });
+
+  it('warns about property keys that break R9, and stays valid', () => {
+    const result = validateSchema({
+      schema: {
+        type: 'object',
+        title: 'Project',
+        properties: {
+          display_value: { type: 'string', title: 'Value' },
+          'ok-key2': { type: 'string', title: 'Fine' },
+          items: {
+            type: 'array',
+            title: 'Items',
+            items: {
+              type: 'object',
+              title: 'Item',
+              properties: { '1st': { type: 'string', title: 'First' } },
+            },
+          },
+        },
+      },
+    });
+    expect(result.valid).to.equal(true);
+    const keyIssues = result.schemaIssues.filter(({ reason }) => reason === 'invalid-key');
+    expect(keyIssues).to.deep.equal([{
+      reason: 'invalid-key',
+      severity: 'warning',
+      message: 'Property key "display_value" should begin with a letter and contain only letters, digits and hyphens.',
+      schemaPath: '/properties/display_value',
+      pointer: '/data/display_value',
+      details: { key: 'display_value' },
+    }, {
+      reason: 'invalid-key',
+      severity: 'warning',
+      message: 'Property key "1st" should begin with a letter and contain only letters, digits and hyphens.',
+      schemaPath: '/properties/items/items/properties/1st',
+      pointer: '/data/items/0/1st',
+      details: { key: '1st' },
+    }]);
+  });
+
+  it('warns about nodes without a title, and stays valid', () => {
+    const result = validateSchema({
+      schema: {
+        type: 'object',
+        title: 'Project',
+        properties: {
+          name: { type: 'string', title: 'Name' },
+          summary: { type: 'string' },
+          tags: { type: 'array', title: 'Tags', items: { type: 'string', title: '  ' } },
+        },
+      },
+    });
+    expect(result.valid).to.equal(true);
+    const titleIssues = result.schemaIssues.filter(({ reason }) => reason === 'missing-title');
+    expect(titleIssues).to.deep.equal([{
+      reason: 'missing-title',
+      severity: 'warning',
+      message: 'A title is required. Until one is set, forms show "summary".',
+      schemaPath: '/properties/summary',
+      pointer: '/data/summary',
+      details: { label: 'summary' },
+    }, {
+      reason: 'missing-title',
+      severity: 'warning',
+      message: 'A title is required.',
+      schemaPath: '/properties/tags/items',
+      pointer: '/data/tags/0',
+      details: { label: '  ' },
+    }]);
   });
 
   it('handles null / undefined / non-object input without throwing', () => {
@@ -147,7 +320,7 @@ describe('validateSchema', () => {
           type: 'object',
           properties: { code: { type: 'string', pattern: '[' } },
         },
-      }).schemaIssues;
+      }).schemaIssues.filter(({ severity }) => severity === 'error');
       expect(issue.reason).to.equal('invalid-pattern');
       expect(issue.pointer).to.equal('/data/code');
       expect(issue.schemaPath).to.equal('/properties/code');
@@ -172,7 +345,7 @@ describe('validateSchema', () => {
             },
           },
         },
-      }).schemaIssues;
+      }).schemaIssues.filter(({ severity }) => severity === 'error');
       expect(issue.reason).to.equal('type-as-array');
       // Instance path threads through the arrays; schema path lands on the def.
       expect(issue.pointer).to.equal('/data/timeline/0/achievements/0');
@@ -196,7 +369,7 @@ describe('validateSchema', () => {
             historicalTimeline: { type: 'array', items: { $ref: '#/$defs/TimelinePeriod' } },
           },
         },
-      }).schemaIssues;
+      }).schemaIssues.filter(({ severity }) => severity === 'error');
       // The offender is two ref hops deep; the path must land on the inner def,
       // not the outer def's usage site.
       expect(issue.reason).to.equal('type-as-array');
@@ -210,7 +383,7 @@ describe('validateSchema', () => {
           type: 'object',
           properties: { projects: { type: 'array', items: { $ref: '#/$defs/Project' } } },
         },
-      }).schemaIssues;
+      }).schemaIssues.filter(({ severity }) => severity === 'error');
       expect(issue.schemaPath).to.equal('/$defs/Project/properties/name');
     });
   });
@@ -229,7 +402,7 @@ describe('validateSchema', () => {
     it('folds composition keyword and branch count into details', () => {
       const [issue] = validateSchema({
         schema: { type: 'object', properties: { a: { oneOf: [{ type: 'string' }, { type: 'number' }, { type: 'boolean' }] } } },
-      }).schemaIssues;
+      }).schemaIssues.filter(({ severity }) => severity === 'error');
       expect(issue.reason).to.equal('unsupported-composition');
       expect(issue.message).to.equal('Composition "oneOf" is not supported.');
       expect(issue.details).to.deep.equal({ keyword: 'oneOf', variants: 3 });
@@ -239,7 +412,7 @@ describe('validateSchema', () => {
       const [issue] = validateSchema({ schema: { type: ['object'] } }).schemaIssues;
       expect(issue).to.not.have.any.keys('feature', 'compositionKeyword', 'variants', 'scope');
       expect(Object.keys(issue).sort()).to.deep.equal(
-        ['details', 'message', 'pointer', 'reason', 'schemaPath'],
+        ['details', 'message', 'pointer', 'reason', 'schemaPath', 'severity'],
       );
     });
   });

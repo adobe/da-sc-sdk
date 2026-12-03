@@ -56,10 +56,18 @@ describe('shared schemas', () => {
     expect(file.additionalProperties).to.equal(false);
   });
 
+  it('defines the metadata as a required schemaName and a title, and allows more', () => {
+    const metadata = findSharedSchemaByPath('/schemas/shared/metadata/versions/1.0.0');
+    expect(Object.keys(metadata.properties)).to.deep.equal(['schemaName', 'title']);
+    expect(metadata.properties.schemaName.minLength).to.equal(1);
+    expect(metadata.required).to.deep.equal(['schemaName']);
+    expect(metadata.additionalProperties).to.equal(undefined);
+  });
+
   // eslint-disable-next-line no-script-url
   const scriptUrl = 'javascript:alert(1)';
   const srcPatterns = () => SHARED_SCHEMAS
-    .filter(({ properties }) => properties.src.pattern !== undefined)
+    .filter(({ properties }) => properties.src?.pattern !== undefined)
     .map(({ $id, properties }) => [$id, new RegExp(properties.src.pattern)]);
 
   it('accepts a media bus path or an http(s) URL with a host as src', () => {
@@ -134,7 +142,7 @@ describe('findSharedSchemas', () => {
 
   it('returns the newest version of each shared schema', () => {
     expect(findSharedSchemas({ newest: true }).map(({ $id }) => parseSharedSchemaName($id)))
-      .to.deep.equal(['image', 'file']);
+      .to.deep.equal(['image', 'file', 'metadata']);
   });
 });
 
