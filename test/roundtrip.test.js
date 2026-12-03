@@ -371,6 +371,35 @@ describe('roundtrip — save and reload preserves user data', () => {
     });
   });
 
+  describe('block names', () => {
+    it('keys that give the same block class keep their own values', async () => {
+      const schema = {
+        type: 'object',
+        properties: {
+          metadata: { type: 'object', properties: { a: { type: 'string' } } },
+          'x-metadata': { type: 'object', properties: { b: { type: 'string' } } },
+        },
+      };
+      const saver = makeRoundtripHarness();
+      const core = saver.load({ schema, document: { metadata: { schemaName: 'x' }, data: {} } });
+
+      core.setField('/data/metadata/a', 'from metadata');
+      core.setField('/data/x-metadata/b', 'from x-metadata');
+      await flush();
+
+      // EDS reads a `metadata` block as page metadata, so both keys write an `x-metadata` block.
+      const doc = new DOMParser().parseFromString(saver.getSavedHtml(), 'text/html');
+      expect(doc.querySelector('.metadata')).to.equal(null);
+      expect(doc.querySelectorAll('.x-metadata')).to.have.lengthOf(2);
+
+      const next = saver.reload(schema);
+      expect(next.getState().document.data).to.deep.equal({
+        metadata: { a: 'from metadata' },
+        'x-metadata': { b: 'from x-metadata' },
+      });
+    });
+  });
+
   describe('edit-on-reload', () => {
     it('a value edited, saved, reloaded, edited again, saved still round-trips', async () => {
       const schema = {
